@@ -20,18 +20,25 @@
 				<text class="avatar-icon">✦</text>
 			</view>
 			<view class="assistant-body">
-				<!-- 思考态 -->
-				<view v-if="message.status === 'thinking'" class="thinking-wrap">
-					<view class="dot bounce-1"></view>
-					<view class="dot bounce-2"></view>
-					<view class="dot bounce-3"></view>
-					<text class="thinking-text">正在思考与查询数据...</text>
+				<!-- 思考态(含停止思考按钮) -->
+				<view v-if="message.status === 'thinking'" class="thinking-area">
+					<view class="thinking-wrap">
+						<view class="dot bounce-1"></view>
+						<view class="dot bounce-2"></view>
+						<view class="dot bounce-3"></view>
+						<text class="thinking-text">正在思考与查询数据...</text>
+					</view>
+					<view class="stop-btn" @click="emit('stop')">
+						<view class="stop-square"></view>
+						<text class="stop-btn-text">停止思考</text>
+					</view>
 				</view>
-
-				<!-- 混排内容区:按 blocks 顺序渲染 -->
-				<view v-else class="blocks-wrap">
-					<template v-for="(block, index) in message.blocks" :key="index">
-						<transition name="block-fade">
+				
+				<!-- 内容区:按 blocks 顺序渲染;手动停止时追加提示 -->
+				<view v-else class="assistant-content">
+					<view class="blocks-wrap" v-if="message.blocks && message.blocks.length">
+						<template v-for="(block, index) in message.blocks" :key="index">
+							<transition name="block-fade">
 							<view v-if="block.visible" class="block-host">
 								<MarkdownBlock v-if="block.type === 'markdown'" :content="block.content" />
 
@@ -54,6 +61,13 @@
 							</view>
 						</transition>
 					</template>
+					</view>
+
+					<!-- 手动停止提示 -->
+					<view v-if="message.status === 'stopped'" class="stopped-tip">
+						<view class="stopped-square"></view>
+						<text class="stopped-text">思考已手动停止</text>
+					</view>
 				</view>
 			</view>
 		</view>
@@ -71,7 +85,7 @@ defineProps({
 	message: { type: Object, required: true }
 })
 
-const emit = defineEmits(['chip-select', 'chart-ask', 'chart-activate'])
+const emit = defineEmits(['chip-select', 'chart-ask', 'chart-activate', 'stop'])
 </script>
 
 <style lang="scss" scoped>
@@ -167,6 +181,73 @@ const emit = defineEmits(['chip-select', 'chart-ask', 'chart-activate'])
 .thinking-text {
 	margin-left: 8rpx;
 	font-size: 25rpx;
+	color: #86909C;
+}
+
+/* 思考区容器(动效 + 停止按钮) */
+.thinking-area {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+}
+
+/* 灰色停止思考按钮 */
+.stop-btn {
+	display: flex;
+	align-items: center;
+	gap: 12rpx;
+	margin-top: 12rpx;
+	padding: 14rpx 30rpx;
+	border-radius: 36rpx;
+	background: #E5E6EB;
+	transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.stop-btn:active {
+	background: #D5D8DE;
+	transform: scale(0.96);
+}
+
+/* CSS 绘制的方形停止图标(不依赖 emoji 渲染) */
+.stop-square {
+	width: 18rpx;
+	height: 18rpx;
+	background: #86909C;
+	border-radius: 4rpx;
+}
+
+.stop-btn-text {
+	font-size: 24rpx;
+	color: #4E5969;
+}
+
+/* 内容区容器 */
+.assistant-content {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+}
+
+/* 手动停止提示条 */
+.stopped-tip {
+	display: flex;
+	align-items: center;
+	gap: 12rpx;
+	margin-top: 4rpx;
+	padding: 14rpx 26rpx;
+	background: #F2F3F5;
+	border-radius: 16rpx;
+}
+
+.stopped-square {
+	width: 16rpx;
+	height: 16rpx;
+	background: #C9CDD4;
+	border-radius: 4rpx;
+}
+
+.stopped-text {
+	font-size: 24rpx;
 	color: #86909C;
 }
 

@@ -62,6 +62,7 @@
 					@chip-select="onChipSelect"
 					@chart-ask="onChartAsk"
 					@chart-activate="index => onChartActivate(msg, index)"
+					@stop="() => onStop(msg)"
 				/>
 			</view>
 			<!-- 滚动锚点哨兵 -->
@@ -178,6 +179,12 @@ async function sendMessage(text) {
 		sleep(600)
 	])
 
+	// 用户在等待期间已手动停止思考:丢弃本次响应,保持"思考已手动停止"展示
+	if (assistantMsg.status === 'stopped') {
+		sending.value = false
+		return
+	}
+
 	// 3. 组装 blocks:markdown 进入流式,其余区块待完成后淡入
 	assistantMsg.blocks = res.blocks.map(b => {
 		if (b.type === 'markdown') {
@@ -260,6 +267,24 @@ function onChartActivate(msg, blockIndex) {
 	if (block) {
 		block.active = true
 	}
+}
+
+/**
+ * 用户手动停止思考/生成:
+ * - thinking 阶段:立即终止,消息展示为"思考已手动停止"
+ * - streaming 阶段:停止打字机,保留已流出的文本,后续区块不再渲染
+ * 停止后重置发送锁,允许继续提问
+ */
+function onStop(assistantMsg) {
+	if (!assistantMsg || (assistantMsg.status !== 'thinking' && assistantMsg.status !== 'streaming')) {
+		return
+	}
+	// 停止本地流式打字机(若有)
+	stopTyping()
+	assistantMsg.interrupted = true
+	assistantMsg.status = 'stopped'
+	sending.value = false
+	pruneActiveCharts()
 }
 
 function onSend() {

@@ -12,7 +12,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, watch, onBeforeUnmount } from 'vue'
 import MarkdownIt from 'markdown-it'
 import mpHtml from 'mp-html/dist/uni-app/components/mp-html/mp-html.vue'
 
@@ -28,8 +28,46 @@ const md = new MarkdownIt({
 	breaks: true
 })
 
+/** 解析节流窗口(ms) */
+const PARSE_THROTTLE = 60
+
 /** 预解析结果(流式期间残缺语法会临时按纯文本展示,完成后自动重渲) */
-const renderedHtml = computed(() => md.render(props.content || ''))
+const renderedHtml = ref(md.render(props.content || ''))
+let lastParseAt = Date.now()
+let pendingTimer = null
+
+function parseNow() {
+	lastParseAt = Date.now()
+	renderedHtml.value = md.render(props.content || '')
+}
+
+/**
+ * 流式期间 content 每 30ms 变一帧,而每次变化都要整篇重解析 + mp-html 重建节点树
+ * (正文含表格时最贵),是逐字阶段的主要开销。合并到最多每 60ms 一次:
+ * 前缘立即出、后缘计时器兜底,停止增长后一定会追平最新文本(最坏延迟 60ms)。
+ */
+watch(
+	() => props.content,
+	() => {
+		const wait = PARSE_THROTTLE - (Date.now() - lastParseAt)
+		if (wait <= 0) {
+			if (pendingTimer) {
+				clearTimeout(pendingTimer)
+				pendingTimer = null
+			}
+			parseNow()
+		} else if (!pendingTimer) {
+			pendingTimer = setTimeout(() => {
+				pendingTimer = null
+				parseNow()
+			}, wait)
+		}
+	}
+)
+
+onBeforeUnmount(() => {
+	if (pendingTimer) clearTimeout(pendingTimer)
+})
 
 /** 表格样式:不换行 + max-width 撑出横向滚动 */
 const tagStyle = {

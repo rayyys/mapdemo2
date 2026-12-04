@@ -49,7 +49,7 @@
 				<!-- #ifndef APP-PLUS -->
 				<transition name="drill-fade" mode="out-in">
 				<!-- #endif -->
-					<view :key="stackTop.level + '_' + (stackTop.parentId || 'root')" class="chart-host">
+					<view :key="hostKey" class="chart-host">
 						<EChartWrapper
 							:option="echartsOption"
 							:height="chartHeight"
@@ -122,6 +122,23 @@ const drillTip = computed(() =>
 )
 /** 是否柱状图 */
 const isBar = computed(() => stackTop.value.chartType === 'bar')
+
+/**
+ * 图表宿主 key(性能取舍,两端策略不同):
+ * - App 端固定为常量以复用同一个 ECharts 实例。原先按「层级_父级id」做 key 会让 Vue
+ *   卸载整棵 chart-host 子树 → renderjs beforeUnmount dispose + 新建 canvas +
+ *   tryInit 尺寸就绪轮询(50ms × 12),下钻最坏空窗 600ms。而 EChartWrapper 内部
+ *   统一 setOption(notMerge),上一级坐标轴本就不会残留,重建属于重复保险。
+ * - H5/小程序走 uni-echarts 组件,其 option 原地更新路径未逐端复验,保留按层级重建。
+ */
+const hostKey = computed(() => {
+	// #ifdef APP-PLUS
+	return 'chart-host'
+	// #endif
+	// #ifndef APP-PLUS
+	return `chart-host-${stackTop.value.level}-${stackTop.value.parentId || 'root'}`
+	// #endif
+})
 
 /** 图表高度:折线图略高以容纳图例 */
 const chartHeight = computed(() => (isBar.value ? 300 : 320))

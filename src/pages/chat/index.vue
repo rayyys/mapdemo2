@@ -1,6 +1,6 @@
 <!--
   类 Gemini 对话主页面
-  - 顶部栏:标题 + 可配置的演示基准时间(anchorTime,全局透传给所有请求)
+  - 顶部栏:标题 + 返回首页入口 + 可配置的演示基准时间(anchorTime,全局透传给所有请求)
   - 中部消息流:空对话欢迎态(一键演示卡片)/ 混排消息列表,自动滚动至最新回复
   - 底部输入区:吸底输入框 + 发送按钮(发送期间禁用连点)
   - 本地模拟 Agent:思考态 → Markdown 流式打字机 → 平滑淡入图表/地图/胶囊区块
@@ -20,6 +20,11 @@
 						<text class="anchor-time">{{ anchorTime }}</text>
 					</view>
 				</picker> -->
+				<!-- 返回首页入口:重置对话回到欢迎态 -->
+				<view class="home-btn" @click="onBackHome">
+					<text class="home-icon">🏠</text>
+					<text class="home-text">首页</text>
+				</view>
 			</view>
 		</view>
 
@@ -291,6 +296,18 @@ function onSend() {
 	sendMessage(inputText.value)
 }
 
+/**
+ * 返回首页:本项目首页即当前页,已有对话时 reLaunch 重建页面回到欢迎态;
+ * 无对话时无需重建,仅提示,避免页面无意义闪烁
+ */
+function onBackHome() {
+	if (messages.value.length === 0) {
+		uni.showToast({ title: '已在首页', icon: 'none' })
+		return
+	}
+	uni.reLaunch({ url: '/pages/chat/index' })
+}
+
 onUnload(() => {
 	stopTyping()
 })
@@ -366,6 +383,31 @@ onUnload(() => {
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+/* 返回首页入口(顶部操作栏右侧) */
+.home-btn {
+	display: flex;
+	align-items: center;
+	gap: 8rpx;
+	background: #ffffff;
+	border: 2rpx solid #E3E6EA;
+	border-radius: 32rpx;
+	padding: 10rpx 22rpx;
+	flex-shrink: 0;
+}
+
+.home-btn:active {
+	background: #F2F3F5;
+}
+
+.home-icon {
+	font-size: 24rpx;
+}
+
+.home-text {
+	font-size: 24rpx;
+	color: #4E5969;
 }
 
 /* 消息流:flex 子项占满剩余高度,height:0 保证 scroll-view 正确收缩 */

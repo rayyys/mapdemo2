@@ -104,6 +104,7 @@ export default {
 		this.canvasId = ''
 		this.pendingOption = null
 		this.retryCount = 0
+		this.lastSize = ''
 	},
 	mounted() {
 		this.tryInit()
@@ -125,11 +126,25 @@ export default {
 			this.pendingOption = option
 			if (this.chart) {
 				if (option) {
+					this.syncSize()
 					this.chart.setOption(option, { notMerge: true })
 					this.pendingOption = null
 				}
 			} else {
 				this.tryInit()
+			}
+		},
+		/** 容器尺寸变化时同步 resize,防止位图坐标系与显示区错位拉伸 */
+		syncSize() {
+			const host = document.getElementById(this.canvasId)
+			if (!host) return
+			const width = host.clientWidth
+			const height = host.clientHeight
+			if (width < 2 || height < 2) return
+			const size = width + 'x' + height
+			if (size !== this.lastSize) {
+				this.lastSize = size
+				this.chart.resize({ width, height })
 			}
 		},
 		/** 加载态同步(echarts 默认 loading 样式) */
@@ -161,12 +176,24 @@ export default {
 			}
 
 			// 布局未完成时宽高为 0,echarts 以 0 尺寸 init 会得到空白图
-			if (host.clientWidth < 2 || host.clientHeight < 2) {
+			const width = host.clientWidth
+			const height = host.clientHeight
+			if (width < 2 || height < 2) {
 				this.retry()
 				return
 			}
 
-			this.chart = echarts.init(canvas, null, { renderer: 'canvas' })
+			// zrender singleCanvas 模式(直接把 canvas 当画布)不接管 CSS 显示尺寸,
+			// 未传 width/height 时取 canvas.width 属性默认值 300×150、dpr 默认 1,
+			// 内容会被 CSS 拉伸变形;必须显式传实际逻辑尺寸与 dpr
+			const dpr = window.devicePixelRatio || 1
+			this.chart = echarts.init(canvas, null, {
+				renderer: 'canvas',
+				devicePixelRatio: dpr,
+				width,
+				height
+			})
+			this.lastSize = width + 'x' + height
 			this.chart.setOption(this.pendingOption, { notMerge: true })
 			this.pendingOption = null
 			this.retryCount = 0

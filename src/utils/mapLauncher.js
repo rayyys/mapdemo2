@@ -1,9 +1,9 @@
 /**
  * 外部地图探测与分级唤起工具
- * 步骤 1:高德优先(检测已安装则直接唤起)
- * 步骤 2:依次探测百度地图 / 腾讯地图 / Apple 地图(仅 iOS 默认可用)
- * 步骤 3:探测到多个备选时弹 ActionSheet 选择
- * 步骤 4:均未安装(或 H5 调试环境)时降级打开网页版地图
+ * 步骤 1:探测全部已安装地图(Android 用包名,iOS 用 URL Scheme 真实探测)
+ * 步骤 2:弹 ActionSheet,列表 = 已安装地图(点击直达各家导航) + 平台兜底项
+ *        iOS 兜底项为 Apple 地图;Android 兜底项为「其他地图应用」,走 geo: Intent 唤起系统级选择器
+ * 步骤 3:唤起失败(或 H5 调试环境)时降级打开网页版地图
  * 坐标系约定:高德/腾讯/Apple 使用 GCJ-02,百度使用 BD-09(唤起前统一转换)
  */
 import { transformCoord } from './coordTransform.js'
@@ -74,6 +74,18 @@ const MAP_APPS = [
 /** Apple 地图(仅 iOS 默认可用,无需探测) */
 const APPLE_MAP = { key: 'apple', name: 'Apple 地图', coordType: 'GCJ-02' }
 
+/** Android 兜底项文案:交给系统级 geo: Intent 选择器 */
+const OTHER_MAPS_LABEL = '其他地图应用'
+
+/** 平台判断(系统信息不可用时按 Android 处理) */
+function isIOSPlatform() {
+	try {
+		return uni.getSystemInfoSync().platform === 'ios'
+	} catch (e) {
+		return false
+	}
+}
+
 /** H5 环境网页兜底 */
 function openWebMap(location) {
 	const { lng, lat } = transformCoord(location.lng, location.lat, location.coordType, 'GCJ-02')
@@ -89,7 +101,7 @@ function openWebMap(location) {
 /** App 端通过 URI Scheme 唤起指定地图 */
 function launchAppOnApp(app, location) {
 	const { lng, lat } = transformCoord(location.lng, location.lat, location.coordType, app.coordType)
-	const isIOS = uni.getSystemInfoSync().platform === 'ios'
+	const isIOS = isIOSPlatform()
 	let uri
 	if (app === APPLE_MAP) {
 		// Apple Maps:文档约定统一转 GCJ-02 后唤起
@@ -102,12 +114,44 @@ function launchAppOnApp(app, location) {
 	})
 }
 
-/** 用户从 ActionSheet 选中备选地图 */
-function onMapSelected(index, candidates, location) {
-	const app = candidates[index]
-	if (!app) return
+/**
+ * Android 系统级地图选择器:用 geo: Intent 让系统列出所有可处理地理意图的应用
+ * (覆盖未枚举的地图 app);仅定位到该点,不保证进入导航
+ * 坐标统一转 GCJ-02(国内地图应用通常自行纠偏,各家行为需真机实测)
+ */
+function openSystemChooser(location) {
+	const { lng, lat } = transformCoord(location.lng, location.lat, location.coordType, 'GCJ-02')
+	const label = encodeURIComponent(location.name || '')
+	const geoUri = `geo:0,0?q=${lat},${lng}${label ? `(${label})` : ''}`
+	try {
+		const Intent = plus.android.importClass('android.content.Intent')
+		const Uri = plus.android.importClass('android.net.Uri')
+		const intent = new Intent(Intent.ACTION_VIEW, Uri.parse(geoUri))
+		plus.android.runtimeMainActivity().startActivity(Intent.createChooser(intent, '选择地图应用'))
+		return
+	} catch (e) {
+		console.error('系统地图选择器唤起失败,回退 openURL:', e)
+	}
+	// 回退:直接交给系统处理 geo: 链接,无应用可处理时降级网页版
+	plus.runtime.openURL(geoUri, () => openWebMap(location))
+}
+
+/** 用户从 ActionSheet 选中某项:前 N 项为已安装地图,末项为平台兜底 */
+function onMapSelected(index, installed, location) {
+	const app = installed[index]
+	if (app) {
+		// #ifdef APP-PLUS
+		launchAppOnApp(app, location)
+		// #endif
+		return
+	}
+	// 末项兜底:iOS 用 Apple 地图,Android 交给系统级选择器
 	// #ifdef APP-PLUS
-	launchAppOnApp(app, location)
+	if (isIOSPlatform()) {
+		launchAppOnApp(APPLE_MAP, location)
+	} else {
+		openSystemChooser(location)
+	}
 	// #endif
 }
 
@@ -122,43 +166,24 @@ export function openExternalMap(location) {
 	}
 
 	// #ifdef APP-PLUS
-	// 步骤 1:高德优先
-	const amap = MAP_APPS[0]
-	const amapInstalled = plus.runtime.isApplicationExist({
-		pname: amap.androidPkg,
-		action: amap.iosScheme
+	// 步骤 1:探测全部已安装地图(Android 用包名,iOS 用 scheme 真实探测)
+	const isIOS = isIOSPlatform()
+	let installed = MAP_APPS.filter(app => plus.runtime.isApplicationExist(
+		isIOS ? { action: app.iosScheme } : { pname: app.androidPkg }
+	))
+	if (isIOS && installed.length === 0) {
+		// iOS 探测依赖 manifest 的 urlschemewhitelist;白名单未生效时会全部返回 false,
+		// 此时保守列出全部候选,避免丢失可用地图(点击未安装项会有 toast 提示)
+		installed = MAP_APPS.slice()
+	}
+
+	// 步骤 2:弹列表,末项为平台兜底(iOS:Apple 地图 / Android:系统级选择器)
+	const itemList = installed.map(app => app.name)
+	itemList.push(isIOS ? APPLE_MAP.name : OTHER_MAPS_LABEL)
+	uni.showActionSheet({
+		itemList,
+		success: res => onMapSelected(res.tapIndex, installed, location)
 	})
-	if (amapInstalled) {
-		launchAppOnApp(amap, location)
-		return
-	}
-
-	// 步骤 2:依次探测备选地图(Android 包名探测;iOS Scheme 探测)
-	const isIOS = uni.getSystemInfoSync().platform === 'ios'
-	const candidates = MAP_APPS.slice(1).filter(app => {
-		if (isIOS) {
-			// iOS 通过 scheme 探测:openURL 失败回调表示未安装,这里用 canOpenURL 语义简化
-			return true
-		}
-		return plus.runtime.isApplicationExist({ pname: app.androidPkg })
-	})
-
-	// iOS 平台始终把 Apple 地图列为兜底备选
-	if (isIOS) {
-		candidates.push(APPLE_MAP)
-	}
-
-	// 步骤 3:弹窗选择
-	if (candidates.length > 0) {
-		uni.showActionSheet({
-			itemList: candidates.map(app => app.name),
-			success: res => onMapSelected(res.tapIndex, candidates, location)
-		})
-		return
-	}
-
-	// 步骤 4:网页兜底
-	openWebMap(location)
 	// #endif
 
 	// #ifdef H5

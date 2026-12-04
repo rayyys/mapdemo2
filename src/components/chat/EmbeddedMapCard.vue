@@ -3,7 +3,7 @@
   - 禁止使用原生 <map>:完全由 view + image 构建,规避层级穿透、手势冲突与滚动卡顿
   - 上半区:静态地图预览(16:9),staticMapUrl 为空或加载失败时回退本地路网底图 + CSS 定位大头针
   - 下半区:站点名称 / 地址 + "去导航"引导
-  - 整卡为单一点击热区,点击唤起外部地图(mapLauncher 分级探测)
+  - 整卡为单一点击热区,点击唤起外部地图(mapLauncher 探测已安装应用后弹选择列表)
 -->
 <template>
 	<view class="map-card" :class="{ pressed: pressing }" @click="handleOpen" @touchstart="pressing = true" @touchend="pressing = false">
@@ -76,7 +76,7 @@ function onImgError() {
 	imgFailed.value = true
 }
 
-/** 整卡点击:唤起外部地图(高德优先 → ActionSheet 备选 → 网页兜底) */
+/** 整卡点击:唤起外部地图(探测已安装地图 → ActionSheet 选择 → 系统选择器/网页兜底) */
 function handleOpen() {
 	openExternalMap(props.location)
 }

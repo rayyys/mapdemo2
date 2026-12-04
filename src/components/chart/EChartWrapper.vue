@@ -9,6 +9,8 @@
     触摸/点击事件也由 echarts 原生接管(无需手动桥接 touch)。
   - 层级切换时由父组件替换 option 引用,内部统一以 notMerge 整体重设
   - 点击事件将 echarts click params 关键字段向上抛出,由 DrillChartCard 映射回业务数据
+    (callMethod 依赖 $ownerInstance.ownerId,本版本 uni-app 逻辑层不下发 .vOwnerId,
+     由 data-owner-uid + fixOwnerBridge 回写描述符修复,详见 fixOwnerBridge 注释)
   - 注意:App 端 option 经逻辑层→视图层序列化传输,不支持函数型配置(如 formatter)
 -->
 <template>
@@ -38,6 +40,7 @@
 			:change:option="renderModule.onOptionChange"
 			:loading-flag="loading"
 			:change:loading-flag="renderModule.onLoadingChange"
+			:data-owner-uid="ownerUid"
 		/>
 		<!-- #endif -->
 	</view>
@@ -77,7 +80,15 @@ function handleInited() {
 // #endif
 
 /** App 端 canvas 宿主 id:用组件实例 uid 保证同页多图表不冲突 */
-const canvasId = `app-echart-${getCurrentInstance().uid || Date.now()}`
+const instanceUid = getCurrentInstance().uid || Date.now()
+const canvasId = `app-echart-${instanceUid}`
+/**
+ * App 端 callMethod 桥接修复:当前 uni-app 版本的逻辑层从不向视图层下发
+ * ".vOwnerId" 特殊属性(视图层仅凭该属性写 el.__ownerId,而它是 $ownerInstance
+ * ownerId 的唯一来源),导致 renderjs 侧 callMethod 因 ownerId 为空被静默丢弃。
+ * 将组件 uid 经普通 attr 带入视图层,由 renderjs 回写描述符(见 fixOwnerBridge)。
+ */
+const ownerUid = String(instanceUid)
 
 /** 点击桥接:echarts click params 原样上抛(App 端由 renderjs 经 callMethod 回调) */
 function handleChartClick(params) {
@@ -109,6 +120,7 @@ export default {
 		this.pendingOption = null
 		this.retryCount = 0
 		this.lastSize = ''
+		this._ownerUid = ''
 	},
 	mounted() {
 		this.tryInit()
@@ -121,12 +133,14 @@ export default {
 	},
 	methods: {
 		/** 接收逻辑层生成的宿主 id(canvasId 无法跨层直读,经 change 桥接传入) */
-		onCanvasIdBridge(id) {
+		onCanvasIdBridge(id, oldVal, ownerVm, instanceVm) {
+			this.fixOwnerBridge(ownerVm, instanceVm)
 			this.canvasId = id
 			this.tryInit()
 		},
 		/** option 变化:实例未就绪则缓存,就绪后 notMerge 整体重设 */
-		onOptionChange(option) {
+		onOptionChange(option, oldVal, ownerVm, instanceVm) {
+			this.fixOwnerBridge(ownerVm, instanceVm)
 			this.pendingOption = option
 			if (this.chart) {
 				if (option) {
@@ -152,13 +166,35 @@ export default {
 			}
 		},
 		/** 加载态同步(echarts 默认 loading 样式) */
-		onLoadingChange(loading) {
+		onLoadingChange(loading, oldVal, ownerVm, instanceVm) {
+			this.fixOwnerBridge(ownerVm, instanceVm)
 			if (!this.chart) return
 			if (loading) {
 				this.chart.showLoading()
 			} else {
 				this.chart.hideLoading()
 			}
+		},
+		/**
+		 * 修复 callMethod 断链:本版本逻辑层不下发 .vOwnerId,视图层描述符的
+		 * ownerId 恒为空,callMethod 会静默丢弃。把逻辑层经 data-owner-uid
+		 * 带下来的组件 uid 回写到宿主元素与已缓存的描述符上,恢复官方桥接。
+		 * 注意:rc(ac(el)) 描述符与其 $vm(ac 对象)均在首次访问时缓存,
+		 * 之后再补 el.__ownerId 不会刷新缓存,必须直接改写缓存对象。
+		 */
+		fixOwnerBridge(ownerVm, instanceVm) {
+			const el = instanceVm && instanceVm.$el
+			if (!this._ownerUid && el) {
+				const uid = (el.dataset && el.dataset.ownerUid) || el.getAttribute('data-owner-uid')
+				if (uid) this._ownerUid = uid
+			}
+			const uid = this._ownerUid
+			if (!uid) return
+			if (el && el.__ownerId === undefined) el.__ownerId = uid
+			if (ownerVm && ownerVm.$vm && !ownerVm.$vm.ownerId) ownerVm.$vm.ownerId = uid
+			if (instanceVm && instanceVm.$vm && !instanceVm.$vm.ownerId) instanceVm.$vm.ownerId = uid
+			const own = this.$ownerInstance
+			if (own && own.$vm && !own.$vm.ownerId) own.$vm.ownerId = uid
 		},
 		/** 初始化:宿主 DOM 与尺寸就绪后创建真实 DOM canvas 并 init echarts */
 		tryInit() {
@@ -202,13 +238,15 @@ export default {
 			this.pendingOption = null
 			this.retryCount = 0
 			// eslint-disable-next-line no-console
-			console.log('[EChartWrapper][renderjs] inited', this.canvasId, width + 'x' + height, 'dpr=' + dpr, 'ownerInstance=', !!this.$ownerInstance)
+			console.log('[EChartWrapper][renderjs] inited', this.canvasId, width + 'x' + height, 'dpr=' + dpr, 'ownerInstance=', !!this.$ownerInstance, 'ownerUid=', this._ownerUid)
 
 			// 点击事件:echarts 在 DOM canvas 上原生接管触摸,拾取后回调逻辑层
 			this.chart.on('click', (params) => {
 				// eslint-disable-next-line no-console
 				console.log('[EChartWrapper][renderjs] chart click', params.dataIndex, params.name, 'ownerInstance=', !!this.$ownerInstance)
 				if (!this.$ownerInstance) return
+				// 兜底:$ownerInstance 在 mounted 后期才注入,发桥接前再补一次 ownerId
+				this.fixOwnerBridge()
 				this.$ownerInstance.callMethod('handleChartClick', {
 					componentType: params.componentType,
 					seriesType: params.seriesType,

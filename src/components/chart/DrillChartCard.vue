@@ -123,8 +123,11 @@ const echartsOption = computed(() => {
 			color: LINE_COLORS,
 			grid: { left: 8, right: 16, top: 44, bottom: 12, containLabel: true },
 			legend: { top: 4, left: 'center', itemWidth: 14, itemHeight: 8, textStyle: { fontSize: 11 } },
-			// 关闭 axisPointer:触摸结束后指示线无法回收,会一直残留在图上
-			tooltip: { trigger: 'axis', axisPointer: { show: false } },
+			// 关闭 axisPointer:tooltip.axisPointer 的 show 不在 modelHelper 可合并字段白名单内
+			// (仅 type/snap/lineStyle/shadowStyle/label/animation/z),必须用顶层 axisPointer.show=false;
+			// 轴不再注册 axisInfo 后 trigger:'axis' 的 tooltip 也一并失效,故显式关闭 tooltip
+			axisPointer: { show: false },
+			tooltip: { show: false },
 			xAxis: {
 				type: 'category',
 				boundaryGap: false,
@@ -157,8 +160,11 @@ const echartsOption = computed(() => {
 	// 回调函数会被丢弃,故不可用 series.itemStyle.color 函数;H5 端同样兼容此写法)
 	return {
 		grid: { left: 8, right: 16, top: 32, bottom: 8, containLabel: true },
-		// 关闭 axisPointer:触摸结束后指示线无法回收,会一直残留在图上
-		tooltip: { trigger: 'axis', axisPointer: { show: false } },
+		// 关闭 axisPointer:tooltip.axisPointer 的 show 不在 modelHelper 可合并字段白名单内
+		// (仅 type/snap/lineStyle/shadowStyle/label/animation/z),必须用顶层 axisPointer.show=false;
+		// 轴不再注册 axisInfo 后 trigger:'axis' 的 tooltip 也一并失效,故显式关闭 tooltip
+		axisPointer: { show: false },
+		tooltip: { show: false },
 		xAxis: {
 			type: 'category',
 			data: data.xAxis,

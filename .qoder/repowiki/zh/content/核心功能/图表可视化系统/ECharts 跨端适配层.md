@@ -9,6 +9,13 @@
 - [vite.config.js](file://vite.config.js)
 </cite>
 
+## 更新摘要
+**变更内容**   
+- 新增 App 端 callMethod 桥接机制修复，通过 data-owner-uid 属性实现 UID 传播
+- 添加 fixOwnerBridge 方法解决 owner 实例引用问题
+- 增强事件处理器参数传递和点击事件回退处理
+- 完善图表点击事件和下钻功能的稳定性保障
+
 ## 目录
 
 1. [简介](#简介)
@@ -26,23 +33,24 @@
 本仓库实现了一个面向 H5、小程序、App 三端的 ECharts 图表渲染适配层。其核心目标是：
 
 - 在 H5 与小程序端，通过 `uni-echarts` 组件桥接统一渲染；
-- 在 App 端，使用 `renderjs` 视图层直连真实 DOM Canvas，规避逻辑层 Canvas 上下文“指令缓冲”导致的空白问题；
-- 以“替换 option 引用 + notMerge 整体重设”的方式驱动数据更新；
+- 在 App 端，使用 `renderjs` 视图层直连真实 DOM Canvas，规避逻辑层 Canvas 上下文"指令缓冲"导致的空白问题；
+- 以"替换 option 引用 + notMerge 整体重设"的方式驱动数据更新；
 - 将点击事件从视图层回调到逻辑层，由上层业务组件完成下钻、摘要展示等交互；
-- 提供尺寸自适应、加载态同步、实例生命周期管理与内存泄漏防护策略。
+- 提供尺寸自适应、加载态同步、实例生命周期管理与内存泄漏防护策略；
+- **新增**：修复 App 端 callMethod 桥接机制，确保图表点击事件和下钻功能稳定可靠。
 
 该适配层位于图表卡片容器之下，向上暴露统一的 `option`、`height`、`loading` 与 `item-click` 契约，向下屏蔽三端差异。
 
 **章节来源**
-- [EChartWrapper.vue:1-13](file://src/components/chart/EChartWrapper.vue#L1-L13)
-- [EChartWrapper.vue:14-43](file://src/components/chart/EChartWrapper.vue#L14-L43)
+- [EChartWrapper.vue:1-15](file://src/components/chart/EChartWrapper.vue#L1-L15)
+- [EChartWrapper.vue:16-47](file://src/components/chart/EChartWrapper.vue#L16-L47)
 - [package.json:57-60](file://package.json#L57-L60)
 
 ## 项目结构
 
 图表相关代码集中在 `src/components/chart` 与 `src/composables` 中：
 
-- `EChartWrapper.vue`：跨端渲染适配层，负责 H5/小程序与 App 双通道选择、实例初始化、尺寸同步、事件桥接；
+- `EChartWrapper.vue`：跨端渲染适配层，负责 H5/小程序与 App 双通道选择、实例初始化、尺寸同步、事件桥接及 owner 实例修复；
 - `DrillChartCard.vue`：带下钻能力的图表卡片容器，负责构建 `option`、处理点击、管理摘要栏与面包屑；
 - `useChartDrillDown.js`：下钻状态机，维护层级栈、缓存、防连点锁与选中项；
 - `vite.config.js`：注册 `UniEcharts` 插件并排除 `uni-echarts` 预构建依赖；
@@ -56,19 +64,20 @@ Wrapper --> RenderJS["renderjs<br/>App 视图层通道"]
 Drill --> State["useChartDrillDown.js<br/>下钻状态机"]
 Wrapper --> ECharts["echarts<br/>图表引擎"]
 Vite["vite.config.js<br/>UniEcharts 插件"] --> UniEcharts
+Wrapper --> OwnerFix["fixOwnerBridge<br/>owner 实例修复"]
 ```
 
 **图示来源**
-- [EChartWrapper.vue:14-43](file://src/components/chart/EChartWrapper.vue#L14-L43)
+- [EChartWrapper.vue:16-47](file://src/components/chart/EChartWrapper.vue#L16-L47)
 - [DrillChartCard.vue:46-58](file://src/components/chart/DrillChartCard.vue#L46-L58)
 - [useChartDrillDown.js:15-99](file://src/composables/useChartDrillDown.js#L15-L99)
 - [vite.config.js:1-9](file://vite.config.js#L1-L9)
 
 **章节来源**
 - [DrillChartCard.vue:1-78](file://src/components/chart/DrillChartCard.vue#L1-L78)
-- [EChartWrapper.vue:1-43](file://src/components/chart/EChartWrapper.vue#L1-L43)
+- [EChartWrapper.vue:1-47](file://src/components/chart/EChartWrapper.vue#L1-L47)
 - [useChartDrillDown.js:1-100](file://src/composables/useChartDrillDown.js#L1-L100)
-- [vite.config.js:1-24](file://vite.config.js#L1-L24)
+- [vite.config.js:1-25](file://vite.config.js#L1-L25)
 - [package.json:40-62](file://package.json#L40-L62)
 
 ## 核心组件
@@ -80,6 +89,8 @@ Vite["vite.config.js<br/>UniEcharts 插件"] --> UniEcharts
 - H5/小程序：使用 `UniEcharts` 组件，传入 `option`、`update-options`、`support-hover`、`loading`、`loading-options`、`custom-style`，并在 `inited` 后重新应用一次 `option`，防止初始化竞态；
 - App：渲染一个宿主 `view`，通过 `canvas-id-bridge`、`option`、`loading-flag` 与 `change:*` 桥接到 `renderModule`，由 `renderjs` 创建真实 DOM Canvas 并直接调用 `echarts.init`。
 
+**更新**：新增了 owner 实例修复机制，通过 `data-owner-uid` 属性传递组件 UID，并使用 `fixOwnerBridge` 方法修复 `$ownerInstance` 引用问题，确保 callMethod 能正确回调逻辑层方法。
+
 组件对外暴露 `option`、`height`、`loading` 三个属性，以及 `item-click` 事件。App 端通过 `$ownerInstance.callMethod` 将点击参数回传到逻辑层的 `handleChartClick`，再由父组件消费。
 
 ```mermaid
@@ -88,6 +99,7 @@ class EChartWrapper {
 +Object option
 +Number height
 +Boolean loading
++String ownerUid
 +handleInited()
 +handleChartClick(params)
 +onCanvasIdBridge(id)
@@ -110,21 +122,28 @@ class useChartDrillDown {
 +jumpToLevel(index)
 +goBack()
 }
+class OwnerBridge {
++fixOwnerBridge(ownerVm, instanceVm)
++_ownerUid
++el.__ownerId
++ownerVm.$vm.ownerId
+}
 DrillChartCard --> EChartWrapper : "传入 option / height / loading"
 EChartWrapper --> useChartDrillDown : "item-click 触发下钻"
+EChartWrapper --> OwnerBridge : "owner 实例修复"
 ```
 
 **图示来源**
-- [EChartWrapper.vue:54-93](file://src/components/chart/EChartWrapper.vue#L54-L93)
-- [EChartWrapper.vue:96-233](file://src/components/chart/EChartWrapper.vue#L96-L233)
+- [EChartWrapper.vue:57-105](file://src/components/chart/EChartWrapper.vue#L57-L105)
+- [EChartWrapper.vue:107-271](file://src/components/chart/EChartWrapper.vue#L107-L271)
 - [DrillChartCard.vue:115-187](file://src/components/chart/DrillChartCard.vue#L115-L187)
 - [DrillChartCard.vue:207-224](file://src/components/chart/DrillChartCard.vue#L207-L224)
 - [useChartDrillDown.js:15-99](file://src/composables/useChartDrillDown.js#L15-L99)
 
 **章节来源**
-- [EChartWrapper.vue:14-43](file://src/components/chart/EChartWrapper.vue#L14-L43)
-- [EChartWrapper.vue:46-93](file://src/components/chart/EChartWrapper.vue#L46-L93)
-- [EChartWrapper.vue:96-233](file://src/components/chart/EChartWrapper.vue#L96-L233)
+- [EChartWrapper.vue:16-47](file://src/components/chart/EChartWrapper.vue#L16-L47)
+- [EChartWrapper.vue:49-105](file://src/components/chart/EChartWrapper.vue#L49-L105)
+- [EChartWrapper.vue:107-271](file://src/components/chart/EChartWrapper.vue#L107-L271)
 
 ### DrillChartCard：图表卡片与下钻入口
 
@@ -159,7 +178,7 @@ EChartWrapper --> useChartDrillDown : "item-click 触发下钻"
 
 ## 架构总览
 
-下图展示 H5/小程序与 App 两条渲染通道的职责边界与数据流向。
+下图展示 H5/小程序与 App 两条渲染通道的职责边界与数据流向，包括新增的 owner 实例修复流程。
 
 ```mermaid
 sequenceDiagram
@@ -178,20 +197,22 @@ Engine-->>Bridge : "click params"
 Bridge-->>Wrapper : "click params"
 Wrapper-->>Parent : "emit item-click"
 else "App"
-Wrapper->>Render : "canvas-id-bridge / option / loading-flag"
+Wrapper->>Render : "canvas-id-bridge / option / loading-flag / data-owner-uid"
+Render->>Render : "fixOwnerBridge(ownerVm, instanceVm)"
 Render->>Engine : "init(canvas, width, height, dpr)"
 Render->>Engine : "setOption(option, notMerge)"
 Engine-->>Render : "click params"
+Render->>Render : "fixOwnerBridge() (回退处理)"
 Render->>Wrapper : "$ownerInstance.callMethod(handleChartClick)"
 Wrapper-->>Parent : "emit item-click"
 end
 ```
 
 **图示来源**
-- [EChartWrapper.vue:14-43](file://src/components/chart/EChartWrapper.vue#L14-L43)
-- [EChartWrapper.vue:65-77](file://src/components/chart/EChartWrapper.vue#L65-L77)
-- [EChartWrapper.vue:123-162](file://src/components/chart/EChartWrapper.vue#L123-L162)
-- [EChartWrapper.vue:163-223](file://src/components/chart/EChartWrapper.vue#L163-L223)
+- [EChartWrapper.vue:16-47](file://src/components/chart/EChartWrapper.vue#L16-L47)
+- [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
+- [EChartWrapper.vue:136-198](file://src/components/chart/EChartWrapper.vue#L136-L198)
+- [EChartWrapper.vue:244-260](file://src/components/chart/EChartWrapper.vue#L244-L260)
 
 ## 关键组件详解
 
@@ -200,13 +221,13 @@ end
 模板中使用 `#ifndef APP-PLUS` 与 `#ifdef APP-PLUS` 进行条件编译：
 
 - H5/小程序：渲染 `UniEcharts`，并通过 `provideEcharts(echarts)` 显式注入 echarts 实例；
-- App：渲染宿主 `view`，通过 `change:*` 桥接 `canvasId`、`option`、`loading` 到 `renderjs`。
+- App：渲染宿主 `view`，通过 `change:*` 桥接 `canvasId`、`option`、`loading` 到 `renderjs`，同时传递 `data-owner-uid` 用于 owner 实例修复。
 
 这种设计使同一份组件在三端共享相同 API，同时隐藏底层差异。
 
 **章节来源**
-- [EChartWrapper.vue:14-43](file://src/components/chart/EChartWrapper.vue#L14-L43)
-- [EChartWrapper.vue:46-67](file://src/components/chart/EChartWrapper.vue#L46-L67)
+- [EChartWrapper.vue:16-47](file://src/components/chart/EChartWrapper.vue#L16-L47)
+- [EChartWrapper.vue:49-67](file://src/components/chart/EChartWrapper.vue#L49-L67)
 
 ### renderjs 视图层编程
 
@@ -215,12 +236,14 @@ end
 - `created` 初始化实例属性，避免进入响应式系统；
 - `mounted` 尝试初始化；
 - `beforeUnmount` 调用 `chart.dispose()` 释放实例；
-- `onCanvasIdBridge` 接收宿主 id 并尝试初始化；
+- `onCanvasIdBridge` 接收宿主 id 并尝试初始化，同时调用 `fixOwnerBridge`；
 - `onOptionChange` 缓存 `pendingOption`，实例就绪后 `notMerge` 整体重设；
 - `syncSize` 监听容器尺寸变化并调用 `resize`；
 - `onLoadingChange` 同步 `showLoading` / `hideLoading`；
 - `tryInit` 创建 canvas、计算宽高与 dpr、`echarts.init`、`setOption`、绑定 click 事件；
 - `retry` 延迟重试，最多重试固定次数。
+
+**更新**：新增了 `fixOwnerBridge` 方法，用于修复 `$ownerInstance` 引用问题，确保 callMethod 能正确回调逻辑层方法。
 
 ```mermaid
 flowchart TD
@@ -236,15 +259,17 @@ SizeCheck --> |否| Retry
 SizeCheck --> |是| InitChart["echarts.init(width,height,dpr)"]
 InitChart --> SetOption["setOption(notMerge)"]
 SetOption --> BindClick["绑定 click 事件"]
-BindClick --> End
+BindClick --> FixOwner["fixOwnerBridge() (回退处理)"]
+FixOwner --> End
 Retry --> TryInit
 ```
 
 **图示来源**
-- [EChartWrapper.vue:104-121](file://src/components/chart/EChartWrapper.vue#L104-L121)
+- [EChartWrapper.vue:107-121](file://src/components/chart/EChartWrapper.vue#L107-L121)
 - [EChartWrapper.vue:123-162](file://src/components/chart/EChartWrapper.vue#L123-L162)
 - [EChartWrapper.vue:163-223](file://src/components/chart/EChartWrapper.vue#L163-L223)
 - [EChartWrapper.vue:224-229](file://src/components/chart/EChartWrapper.vue#L224-L229)
+- [EChartWrapper.vue:185-198](file://src/components/chart/EChartWrapper.vue#L185-L198)
 
 ### 图表实例生命周期管理
 
@@ -253,13 +278,13 @@ Retry --> TryInit
 - 组件卸载钩子仅清空引用，具体 dispose 交由各渲染通道内部处理。
 
 **章节来源**
-- [EChartWrapper.vue:65-77](file://src/components/chart/EChartWrapper.vue#L65-L77)
-- [EChartWrapper.vue:91-93](file://src/components/chart/EChartWrapper.vue#L91-L93)
-- [EChartWrapper.vue:104-121](file://src/components/chart/EChartWrapper.vue#L104-L121)
+- [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
+- [EChartWrapper.vue:102-105](file://src/components/chart/EChartWrapper.vue#L102-L105)
+- [EChartWrapper.vue:107-121](file://src/components/chart/EChartWrapper.vue#L107-L121)
 
 ### 数据更新机制
 
-数据更新采用“替换 option 引用 + notMerge 整体重设”的策略：
+数据更新采用"替换 option 引用 + notMerge 整体重设"的策略：
 
 - 父组件每次生成新的 `echartsOption` 引用；
 - `EChartWrapper` 在 H5/小程序端通过 `update-options="{ notMerge: true }"` 与 `handleInited` 保证整体重设；
@@ -280,6 +305,8 @@ Retry --> TryInit
 - H5/小程序：`UniEcharts` 触发 `@click`，`handleChartClick` 上抛 `item-click`；
 - App：`renderjs` 中 `chart.on('click')` 通过 `$ownerInstance.callMethod('handleChartClick', ...)` 回调逻辑层方法，再上抛 `item-click`。
 
+**更新**：增强了 App 端的事件处理机制，添加了 owner 实例修复和回退处理，确保点击事件能够稳定地传递到逻辑层。
+
 `DrillChartCard.handleItemClick` 根据图表类型区分处理：
 
 - 折线图：更新顶部摘要栏；
@@ -295,7 +322,12 @@ participant Card as "DrillChartCard"
 participant State as "useChartDrillDown"
 User->>Chart : "点击数据点"
 Chart-->>Render : "click params"
-Render->>Wrapper : "callMethod / @click"
+alt "App 端"
+Render->>Render : "fixOwnerBridge() (回退处理)"
+Render->>Wrapper : "$ownerInstance.callMethod(handleChartClick)"
+else "H5/小程序"
+Render->>Wrapper : "@click"
+end
 Wrapper->>Card : "emit item-click"
 Card->>Card : "判断图表类型"
 alt "折线图"
@@ -307,14 +339,14 @@ end
 ```
 
 **图示来源**
-- [EChartWrapper.vue:82-87](file://src/components/chart/EChartWrapper.vue#L82-L87)
-- [EChartWrapper.vue:207-222](file://src/components/chart/EChartWrapper.vue#L207-L222)
+- [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
+- [EChartWrapper.vue:244-260](file://src/components/chart/EChartWrapper.vue#L244-L260)
 - [DrillChartCard.vue:207-224](file://src/components/chart/DrillChartCard.vue#L207-L224)
 - [useChartDrillDown.js:36-76](file://src/composables/useChartDrillDown.js#L36-L76)
 
 **章节来源**
-- [EChartWrapper.vue:82-87](file://src/components/chart/EChartWrapper.vue#L82-L87)
-- [EChartWrapper.vue:207-222](file://src/components/chart/EChartWrapper.vue#L207-L222)
+- [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
+- [EChartWrapper.vue:244-260](file://src/components/chart/EChartWrapper.vue#L244-L260)
 - [DrillChartCard.vue:207-224](file://src/components/chart/DrillChartCard.vue#L207-L224)
 
 ### 跨端兼容性配置示例
@@ -322,13 +354,14 @@ end
 - 依赖安装：`echarts` 与 `uni-echarts` 已在 `package.json` 中声明；
 - Vite 插件：`vite.config.js` 引入 `UniEcharts()` 插件，并将 `uni-echarts` 加入 `optimizeDeps.exclude`；
 - 条件编译：`EChartWrapper.vue` 使用 `#ifndef APP-PLUS` 与 `#ifdef APP-PLUS` 区分渲染通道；
-- 选项限制：App 端 `option` 经序列化传输，不支持函数型配置（如 `formatter`），颜色需以静态值携带。
+- 选项限制：App 端 `option` 经序列化传输，不支持函数型配置（如 `formatter`），颜色需以静态值携带；
+- **新增**：App 端通过 `data-owner-uid` 属性传递组件 UID，确保 owner 实例引用正确。
 
 **章节来源**
 - [package.json:57-60](file://package.json#L57-L60)
 - [vite.config.js:1-9](file://vite.config.js#L1-L9)
 - [vite.config.js:10-14](file://vite.config.js#L10-L14)
-- [EChartWrapper.vue:1-13](file://src/components/chart/EChartWrapper.vue#L1-L13)
+- [EChartWrapper.vue:1-15](file://src/components/chart/EChartWrapper.vue#L1-L15)
 - [DrillChartCard.vue:152-155](file://src/components/chart/DrillChartCard.vue#L152-L155)
 
 ## 依赖关系分析
@@ -342,6 +375,7 @@ Drill["DrillChartCard.vue"] --> Wrapper["EChartWrapper.vue"]
 Wrapper --> UniEchartsComp["uni-echarts 组件"]
 Wrapper --> RenderJS["renderjs"]
 Wrapper --> ECharts
+Wrapper --> OwnerFix["fixOwnerBridge<br/>owner 实例修复"]
 Drill --> State["useChartDrillDown.js"]
 ```
 
@@ -349,14 +383,14 @@ Drill --> State["useChartDrillDown.js"]
 - [package.json:57-60](file://package.json#L57-L60)
 - [vite.config.js:1-9](file://vite.config.js#L1-L9)
 - [DrillChartCard.vue:46-58](file://src/components/chart/DrillChartCard.vue#L46-L58)
-- [EChartWrapper.vue:46-52](file://src/components/chart/EChartWrapper.vue#L46-L52)
-- [EChartWrapper.vue:96-98](file://src/components/chart/EChartWrapper.vue#L96-L98)
+- [EChartWrapper.vue:49-55](file://src/components/chart/EChartWrapper.vue#L49-L55)
+- [EChartWrapper.vue:107-109](file://src/components/chart/EChartWrapper.vue#L107-L109)
 
 **章节来源**
 - [package.json:40-62](file://package.json#L40-L62)
-- [vite.config.js:1-24](file://vite.config.js#L1-L24)
+- [vite.config.js:1-25](file://vite.config.js#L1-L25)
 - [DrillChartCard.vue:80-110](file://src/components/chart/DrillChartCard.vue#L80-L110)
-- [EChartWrapper.vue:46-93](file://src/components/chart/EChartWrapper.vue#L46-L93)
+- [EChartWrapper.vue:49-105](file://src/components/chart/EChartWrapper.vue#L49-L105)
 
 ## 性能与内存优化
 
@@ -368,8 +402,8 @@ Drill --> State["useChartDrillDown.js"]
 
 **章节来源**
 - [EChartWrapper.vue:23-24](file://src/components/chart/EChartWrapper.vue#L23-L24)
-- [EChartWrapper.vue:141-153](file://src/components/chart/EChartWrapper.vue#L141-L153)
-- [EChartWrapper.vue:182-188](file://src/components/chart/EChartWrapper.vue#L182-L188)
+- [EChartWrapper.vue:156-167](file://src/components/chart/EChartWrapper.vue#L156-L167)
+- [EChartWrapper.vue:221-224](file://src/components/chart/EChartWrapper.vue#L221-L224)
 
 ### 内存泄漏防护
 
@@ -379,9 +413,9 @@ Drill --> State["useChartDrillDown.js"]
 - 重试上限 `MAX_RETRY` 防止无限轮询。
 
 **章节来源**
-- [EChartWrapper.vue:91-93](file://src/components/chart/EChartWrapper.vue#L91-L93)
-- [EChartWrapper.vue:104-121](file://src/components/chart/EChartWrapper.vue#L104-L121)
-- [EChartWrapper.vue:224-229](file://src/components/chart/EChartWrapper.vue#L224-L229)
+- [EChartWrapper.vue:102-105](file://src/components/chart/EChartWrapper.vue#L102-L105)
+- [EChartWrapper.vue:128-133](file://src/components/chart/EChartWrapper.vue#L128-L133)
+- [EChartWrapper.vue:263-267](file://src/components/chart/EChartWrapper.vue#L263-L267)
 
 ### 渲染性能调优
 
@@ -392,7 +426,7 @@ Drill --> State["useChartDrillDown.js"]
 
 **章节来源**
 - [EChartWrapper.vue:17-27](file://src/components/chart/EChartWrapper.vue#L17-L27)
-- [EChartWrapper.vue:190-199](file://src/components/chart/EChartWrapper.vue#L190-L199)
+- [EChartWrapper.vue:229-235](file://src/components/chart/EChartWrapper.vue#L229-L235)
 - [DrillChartCard.vue:138-140](file://src/components/chart/DrillChartCard.vue#L138-L140)
 - [DrillChartCard.vue:171-185](file://src/components/chart/DrillChartCard.vue#L171-L185)
 
@@ -400,12 +434,12 @@ Drill --> State["useChartDrillDown.js"]
 
 ### App 端图表区域空白
 
-根因：App 端逻辑层与视图层分离，旧版 canvas 上下文为“指令缓冲”模式，而 echarts 不调用 `draw()`。  
+根因：App 端逻辑层与视图层分离，旧版 canvas 上下文为"指令缓冲"模式，而 echarts 不调用 `draw()`。  
 解决：使用 `renderjs` 在视图层直接操作真实 DOM Canvas，并正确传入宽高与 dpr。
 
 **章节来源**
-- [EChartWrapper.vue:4-12](file://src/components/chart/EChartWrapper.vue#L4-L12)
-- [EChartWrapper.vue:163-199](file://src/components/chart/EChartWrapper.vue#L163-L199)
+- [EChartWrapper.vue:4-15](file://src/components/chart/EChartWrapper.vue#L4-L15)
+- [EChartWrapper.vue:199-235](file://src/components/chart/EChartWrapper.vue#L199-L235)
 
 ### 初始化时机与尺寸未就绪
 
@@ -413,8 +447,8 @@ Drill --> State["useChartDrillDown.js"]
 解决：`tryInit` 检测宽高有效性，无效时延迟重试，最多重试固定次数。
 
 **章节来源**
-- [EChartWrapper.vue:182-188](file://src/components/chart/EChartWrapper.vue#L182-L188)
-- [EChartWrapper.vue:224-229](file://src/components/chart/EChartWrapper.vue#L224-L229)
+- [EChartWrapper.vue:221-224](file://src/components/chart/EChartWrapper.vue#L221-L224)
+- [EChartWrapper.vue:263-267](file://src/components/chart/EChartWrapper.vue#L263-L267)
 
 ### 选项序列化限制
 
@@ -422,7 +456,7 @@ Drill --> State["useChartDrillDown.js"]
 解决：使用静态值配置，例如颜色逐数据项静态携带。
 
 **章节来源**
-- [EChartWrapper.vue:12](file://src/components/chart/EChartWrapper.vue#L12)
+- [EChartWrapper.vue:14](file://src/components/chart/EChartWrapper.vue#L14)
 - [DrillChartCard.vue:152-155](file://src/components/chart/DrillChartCard.vue#L152-L155)
 
 ### 点击事件未触发
@@ -431,12 +465,15 @@ Drill --> State["useChartDrillDown.js"]
 
 - H5/小程序：确认 `@click` 已绑定且 `handleChartClick` 已上抛；
 - App：确认 `renderjs` 中 `chart.on('click')` 已通过 `$ownerInstance.callMethod` 回调逻辑层；
+- **新增**：确认 `fixOwnerBridge` 已正确修复 owner 实例引用；
 - 父组件：确认 `DrillChartCard.handleItemClick` 已接收并处理。
 
+**更新**：新增了 owner 实例修复相关的排查要点，确保 App 端点击事件能够正常触发。
+
 **章节来源**
-- [EChartWrapper.vue:25-26](file://src/components/chart/EChartWrapper.vue#L25-L26)
-- [EChartWrapper.vue:82-87](file://src/components/chart/EChartWrapper.vue#L82-L87)
-- [EChartWrapper.vue:207-222](file://src/components/chart/EChartWrapper.vue#L207-L222)
+- [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
+- [EChartWrapper.vue:185-198](file://src/components/chart/EChartWrapper.vue#L185-L198)
+- [EChartWrapper.vue:244-260](file://src/components/chart/EChartWrapper.vue#L244-L260)
 - [DrillChartCard.vue:207-224](file://src/components/chart/DrillChartCard.vue#L207-L224)
 
 ### 下钻请求被锁定
@@ -449,6 +486,15 @@ Drill --> State["useChartDrillDown.js"]
 - [useChartDrillDown.js:22-25](file://src/composables/useChartDrillDown.js#L22-L25)
 - [useChartDrillDown.js:36-76](file://src/composables/useChartDrillDown.js#L36-L76)
 
+### App 端 callMethod 桥接失败
+
+**新增**：根因：当前 uni-app 版本的逻辑层不下发 `.vOwnerId` 特殊属性，导致视图层 `$ownerInstance.ownerId` 为空，callMethod 静默丢弃。  
+解决：通过 `data-owner-uid` 属性传递组件 UID，使用 `fixOwnerBridge` 方法回写描述符，恢复官方桥接机制。
+
+**章节来源**
+- [EChartWrapper.vue:85-91](file://src/components/chart/EChartWrapper.vue#L85-L91)
+- [EChartWrapper.vue:185-198](file://src/components/chart/EChartWrapper.vue#L185-L198)
+
 ## 结论
 
 该跨端适配层通过条件编译与双通道设计，统一了 H5、小程序与 App 的 ECharts 渲染方式。核心优势包括：
@@ -456,7 +502,8 @@ Drill --> State["useChartDrillDown.js"]
 - 清晰的职责划分：`EChartWrapper` 专注渲染适配，`DrillChartCard` 专注业务交互，`useChartDrillDown` 专注状态管理；
 - 稳定的数据更新策略：以新引用 + notMerge 整体重设避免状态污染；
 - 健壮的 App 端支持：`renderjs` 直连 DOM Canvas，正确处理尺寸、dpr、事件与生命周期；
-- 可维护的性能策略：尺寸自适应、加载态同步、实例释放与重试上限。
+- 可维护的性能策略：尺寸自适应、加载态同步、实例释放与重试上限；
+- **新增**：可靠的 owner 实例桥接机制，确保 App 端点击事件和下钻功能稳定可靠。
 
 在实际使用中，建议遵循以下最佳实践：
 
@@ -464,4 +511,5 @@ Drill --> State["useChartDrillDown.js"]
 - 在 App 端避免使用函数型配置；
 - 关注容器尺寸变化并及时 resize；
 - 利用下钻缓存与防连点锁提升用户体验；
-- 在组件卸载时确保实例被正确释放。
+- 在组件卸载时确保实例被正确释放；
+- **新增**：确保 App 端 owner 实例桥接正常工作，必要时检查 `fixOwnerBridge` 的执行情况。

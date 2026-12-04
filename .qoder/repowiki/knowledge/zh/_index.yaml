@@ -3,7 +3,7 @@ schema_version: 1
 locale: zh-CN
 branch: main
 nodes_managed: true
-exported_at: "2026-12-04T00:57:55Z"
+exported_at: "2026-12-04T01:50:48Z"
 modules:
     "":
         dir_name: uni-app 多端项目脚手架与 Demo 规格

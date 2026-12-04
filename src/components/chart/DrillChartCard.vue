@@ -3,6 +3,8 @@
   - 顶部面包屑 + 返回按钮:点击任意层级秒级回退(命中前端缓存)
   - 柱状图:点击可下钻柱体原地切换明细(hasChildren 视觉区分 + 叶子拦截)
   - 折线图:点击数据点将各系列数值平铺在顶部固定摘要栏,规避移动端 Tooltip 手指遮挡
+  - 触摸端不保留按压态:关闭 axisPointer 与 emphasis(zrender touchend 只派发 mouseup/click,
+    不派发 mouseout/globalout,ECharts 收不到 leave 信号,指示线与高亮色会一直残留)
   - 下钻请求期间展示局部 Loading 遮罩并锁定点击(防连点)
   - 底部"让 Agent 解读当前数据"追问入口
 -->
@@ -121,7 +123,8 @@ const echartsOption = computed(() => {
 			color: LINE_COLORS,
 			grid: { left: 8, right: 16, top: 44, bottom: 12, containLabel: true },
 			legend: { top: 4, left: 'center', itemWidth: 14, itemHeight: 8, textStyle: { fontSize: 11 } },
-			tooltip: { trigger: 'axis' },
+			// 关闭 axisPointer:触摸结束后指示线无法回收,会一直残留在图上
+			tooltip: { trigger: 'axis', axisPointer: { show: false } },
 			xAxis: {
 				type: 'category',
 				boundaryGap: false,
@@ -154,7 +157,8 @@ const echartsOption = computed(() => {
 	// 回调函数会被丢弃,故不可用 series.itemStyle.color 函数;H5 端同样兼容此写法)
 	return {
 		grid: { left: 8, right: 16, top: 32, bottom: 8, containLabel: true },
-		tooltip: { trigger: 'axis' },
+		// 关闭 axisPointer:触摸结束后指示线无法回收,会一直残留在图上
+		tooltip: { trigger: 'axis', axisPointer: { show: false } },
 		xAxis: {
 			type: 'category',
 			data: data.xAxis,
@@ -180,7 +184,8 @@ const echartsOption = computed(() => {
 				itemStyle: {
 					borderRadius: [6, 6, 0, 0]
 				},
-				emphasis: { itemStyle: { color: '#2E4FD8' } }
+				// 禁用按压高亮:手指离开后收不到 leave,深色会一直残留
+				emphasis: { disabled: true }
 			}
 		]
 	}

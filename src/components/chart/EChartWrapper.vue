@@ -1,11 +1,19 @@
 <!--
-  ECharts 适配层
-  封装 uni-echarts 组件的初始化、option 更新与点击事件桥接:
-  - 层级切换时由父组件替换 option 引用,组件内部自动以 notMerge 整体重设
-  - 点击事件将 echarts click params 原样向上抛出,由 DrillChartCard 映射回业务数据
+  ECharts 适配层(双通道)
+  - H5/小程序端:uni-echarts 组件桥接渲染
+  - App 端(APP-PLUS):renderjs 视图层直渲染
+    根因:App 端逻辑层与视图层分离,uni.createCanvasContext 返回的上下文为
+    "指令缓冲"模式,所有绘制指令必须显式调用 ctx.draw() 才会提交到原生层渲染;
+    而 echarts 从不调用 draw(),导致旧版 canvas 路径下图表区域永久空白。
+    renderjs 运行在视图层 webview 中,直接操作真实 DOM canvas,echarts 可正常绘制,
+    触摸/点击事件也由 echarts 原生接管(无需手动桥接 touch)。
+  - 层级切换时由父组件替换 option 引用,内部统一以 notMerge 整体重设
+  - 点击事件将 echarts click params 关键字段向上抛出,由 DrillChartCard 映射回业务数据
+  - 注意:App 端 option 经逻辑层→视图层序列化传输,不支持函数型配置(如 formatter)
 -->
 <template>
 	<view class="echart-wrapper" :style="{ height: height + 'px' }">
+		<!-- #ifndef APP-PLUS -->
 		<UniEcharts
 			ref="chartRef"
 			:option="option"
@@ -17,14 +25,31 @@
 			@inited="handleInited"
 			@click="handleChartClick"
 		/>
+		<!-- #endif -->
+
+		<!-- #ifdef APP-PLUS -->
+		<!-- App 端宿主容器:renderjs 在其中动态创建真实 DOM canvas -->
+		<view
+			:id="canvasId"
+			class="app-echart-host"
+			:canvas-id-bridge="canvasId"
+			:change:canvas-id-bridge="renderModule.onCanvasIdBridge"
+			:option="option"
+			:change:option="renderModule.onOptionChange"
+			:loading-flag="loading"
+			:change:loading-flag="renderModule.onLoadingChange"
+		/>
+		<!-- #endif -->
 	</view>
 </template>
 
 <script setup>
-import { ref, onBeforeUnmount } from 'vue'
+import { ref, onBeforeUnmount, getCurrentInstance } from 'vue'
+// #ifndef APP-PLUS
 import UniEcharts from 'uni-echarts'
 import { provideEcharts } from 'uni-echarts/shared'
 import * as echarts from 'echarts'
+// #endif
 
 const props = defineProps({
 	/** echarts option(层级切换时替换引用即可整体刷新) */
@@ -37,6 +62,7 @@ const props = defineProps({
 
 const emit = defineEmits(['item-click'])
 
+// #ifndef APP-PLUS
 // uni-echarts 2.x npm 方式必须显式 provide echarts 实例
 provideEcharts(echarts)
 
@@ -48,20 +74,137 @@ function handleInited() {
 		chartRef.value.setOption(props.option, { notMerge: true })
 	}
 }
+// #endif
 
-/** 点击桥接:echarts click params 原样上抛 */
+/** App 端 canvas 宿主 id:用组件实例 uid 保证同页多图表不冲突 */
+const canvasId = `app-echart-${getCurrentInstance().uid || Date.now()}`
+
+/** 点击桥接:echarts click params 原样上抛(App 端由 renderjs 经 callMethod 回调) */
 function handleChartClick(params) {
 	emit('item-click', params)
 }
 
 onBeforeUnmount(() => {
-	// 交由组件内部 dispose,此处仅清空引用
+	// 交由各渲染通道内部 dispose,此处仅清空引用
 })
 </script>
+
+<!-- #ifdef APP-PLUS -->
+<script module="renderModule" lang="renderjs">
+import * as echarts from 'echarts'
+
+/** 初始化重试参数:App 端视图层布局时序不稳,尺寸未就绪时轮询兜底 */
+const MAX_RETRY = 12
+const RETRY_INTERVAL = 50
+
+export default {
+	created() {
+		// echarts 实例与中间态挂实例属性,避免进入响应式系统
+		this.chart = null
+		this.canvasId = ''
+		this.pendingOption = null
+		this.retryCount = 0
+	},
+	mounted() {
+		this.tryInit()
+	},
+	beforeUnmount() {
+		if (this.chart) {
+			this.chart.dispose()
+			this.chart = null
+		}
+	},
+	methods: {
+		/** 接收逻辑层生成的宿主 id(canvasId 无法跨层直读,经 change 桥接传入) */
+		onCanvasIdBridge(id) {
+			this.canvasId = id
+			this.tryInit()
+		},
+		/** option 变化:实例未就绪则缓存,就绪后 notMerge 整体重设 */
+		onOptionChange(option) {
+			this.pendingOption = option
+			if (this.chart) {
+				if (option) {
+					this.chart.setOption(option, { notMerge: true })
+					this.pendingOption = null
+				}
+			} else {
+				this.tryInit()
+			}
+		},
+		/** 加载态同步(echarts 默认 loading 样式) */
+		onLoadingChange(loading) {
+			if (!this.chart) return
+			if (loading) {
+				this.chart.showLoading()
+			} else {
+				this.chart.hideLoading()
+			}
+		},
+		/** 初始化:宿主 DOM 与尺寸就绪后创建真实 DOM canvas 并 init echarts */
+		tryInit() {
+			if (this.chart || !this.canvasId || !this.pendingOption) return
+
+			const host = document.getElementById(this.canvasId)
+			if (!host) {
+				this.retry()
+				return
+			}
+
+			let canvas = host.querySelector('canvas')
+			if (!canvas) {
+				canvas = document.createElement('canvas')
+				canvas.style.width = '100%'
+				canvas.style.height = '100%'
+				canvas.style.display = 'block'
+				host.appendChild(canvas)
+			}
+
+			// 布局未完成时宽高为 0,echarts 以 0 尺寸 init 会得到空白图
+			if (host.clientWidth < 2 || host.clientHeight < 2) {
+				this.retry()
+				return
+			}
+
+			this.chart = echarts.init(canvas, null, { renderer: 'canvas' })
+			this.chart.setOption(this.pendingOption, { notMerge: true })
+			this.pendingOption = null
+			this.retryCount = 0
+
+			// 点击事件:echarts 在 DOM canvas 上原生接管触摸,拾取后回调逻辑层
+			this.chart.on('click', (params) => {
+				if (!this.$ownerInstance) return
+				this.$ownerInstance.callMethod('handleChartClick', {
+					componentType: params.componentType,
+					seriesType: params.seriesType,
+					seriesIndex: params.seriesIndex,
+					dataIndex: params.dataIndex,
+					name: params.name,
+					value: params.value
+				})
+			})
+		},
+		/** 延迟重试初始化(上限 MAX_RETRY 次,超出即放弃) */
+		retry() {
+			if (this.retryCount >= MAX_RETRY || this.chart) return
+			this.retryCount += 1
+			setTimeout(() => this.tryInit(), RETRY_INTERVAL)
+		}
+	}
+}
+</script>
+<!-- #endif -->
 
 <style scoped>
 .echart-wrapper {
 	width: 100%;
 	position: relative;
 }
+
+/* #ifdef APP-PLUS */
+.app-echart-host {
+	width: 100%;
+	height: 100%;
+}
+/* #endif */
 </style>

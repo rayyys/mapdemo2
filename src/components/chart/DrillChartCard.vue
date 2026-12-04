@@ -111,7 +111,6 @@ const LINE_COLORS = ['#4C6FFF', '#00B578', '#FF8F1F', '#9B6BFF', '#F53F3F']
 /** 根据当前层级数据构建 echarts option(每次生成新引用,触发 notMerge 整体重设) */
 const echartsOption = computed(() => {
 	const data = stackTop.value
-	const values = data.series[0].data.map(item => item.value)
 
 	if (data.chartType === 'line') {
 		return {
@@ -147,6 +146,8 @@ const echartsOption = computed(() => {
 	}
 
 	// 柱状图:可下钻节点用主色,叶子节点用浅色以示区分
+	// 颜色逐数据项静态携带(App 端 renderjs 通道的 option 需经逻辑层→视图层序列化,
+	// 回调函数会被丢弃,故不可用 series.itemStyle.color 函数;H5 端同样兼容此写法)
 	return {
 		grid: { left: 8, right: 16, top: 32, bottom: 8, containLabel: true },
 		tooltip: { trigger: 'axis' },
@@ -167,15 +168,13 @@ const echartsOption = computed(() => {
 			{
 				name: data.series[0].name,
 				type: 'bar',
-				data: values,
+				data: data.series[0].data.map(item => ({
+					value: item.value,
+					itemStyle: { color: item.hasChildren ? '#4C6FFF' : '#A9C4FF' }
+				})),
 				barMaxWidth: 36,
 				itemStyle: {
-					borderRadius: [6, 6, 0, 0],
-					// 可下钻(有子级)高亮主色,叶子节点浅灰
-					color: params => {
-						const item = data.series[0].data[params.dataIndex]
-						return item && item.hasChildren ? '#4C6FFF' : '#A9C4FF'
-					}
+					borderRadius: [6, 6, 0, 0]
 				},
 				emphasis: { itemStyle: { color: '#2E4FD8' } }
 			}

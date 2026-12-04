@@ -283,6 +283,9 @@ export default {
 				if (this._ownerUid && typeof plus !== 'undefined' && plus.storage) {
 					try {
 						plus.storage.setItem('uni-echart-click-' + this._ownerUid, JSON.stringify(payload))
+						// 写完载荷再动计数:逻辑层 flush 以计数变化作为 fan-out 条件,
+						// 顺序反过来会读到"变了但没有数据";uid + 时间戳保证跨实例不碰撞
+						plus.storage.setItem('uni-echart-click-seq', this._ownerUid + ':' + payload.ts)
 						// eslint-disable-next-line no-console
 						console.log('[EChartWrapper][renderjs] mailbox written', this._ownerUid)
 					} catch (e) {

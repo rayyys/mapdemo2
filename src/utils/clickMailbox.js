@@ -13,13 +13,31 @@
 
 /** 信箱 key 前缀(renderjs 侧按同一前缀 + 组件 uid 写入) */
 const KEY_PREFIX = 'uni-echart-click-'
+/**
+ * 计数信箱 key:renderjs 写完点击载荷后同步自增此 key。
+ * 逻辑层每轮先读它一次,未变化就不逐个读实例信箱——
+ * getStorageSync/removeStorageSync 是同步原生 IPC,活跃窗口 3 实例 × 70ms 轮询
+ * 从 ~43 次/秒降到 ~14 次/秒。
+ */
+const SEQ_KEY = KEY_PREFIX + 'seq'
 /** 轮询间隔(ms),即点击到派发的最大额外延迟 */
-const POLL_INTERVAL = 150
+const POLL_INTERVAL = 70
 
 /** key -> 点击回调 */
 const handlers = new Map()
 /** 全局唯一轮询定时器(多图表实例共享) */
 let timer = null
+/** 上一轮读到的计数信箱值 */
+let lastSeq = ''
+
+/** 读取计数信箱;读失败返回空串以触发退回全量轮询 */
+function readSeq() {
+	try {
+		return uni.getStorageSync(SEQ_KEY) || ''
+	} catch (e) {
+		return ''
+	}
+}
 
 /** 读取并消费单个信箱:先清空再回调,避免回调异常导致重复派发 */
 function consume(key) {
@@ -45,9 +63,15 @@ function consume(key) {
 	if (handler) handler(payload)
 }
 
-/** 轮询全部已注册信箱 */
+/** 轮询:计数未变则跳过本轮,变了才消费全部已注册信箱 */
 function flush() {
-	handlers.forEach((_, key) => consume(key))
+	const seq = readSeq()
+	// seq 为空串说明计数通道不可用(存储读写异常),退回逐个轮询——
+	// 宁可多几次同步读也不能静默漏掉点击
+	if (seq === '' || seq !== lastSeq) {
+		lastSeq = seq
+		handlers.forEach((_, key) => consume(key))
+	}
 }
 
 /**

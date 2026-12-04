@@ -14,7 +14,7 @@
 					<view class="top-logo">✦</view>
 					<text class="top-title">AI 数据助手</text>
 				</view>
-				<!-- <picker mode="date" :value="anchorDate" @change="onAnchorDateChange">
+				<!-- <picker mode="date" :value="anchorDate" :start="dataDateRange.start" :end="dataDateRange.end" @change="onAnchorDateChange">
 					<view class="anchor-tag">
 						<text class="anchor-clock">⏱</text>
 						<text class="anchor-time">{{ anchorTime }}</text>
@@ -97,6 +97,7 @@ import { ref, nextTick } from 'vue'
 import { onUnload } from '@dcloudio/uni-app'
 import MessageItem from '../../components/chat/MessageItem.vue'
 import { sendChatMessage } from '../../services/agentService.js'
+import { dataDateRange } from '../../mock/demoData.js'
 import { useTypewriterStream, sleep } from '../../composables/useTypewriterStream.js'
 
 /** 全局历史时间锚点(默认与文档示例一致) */
@@ -135,10 +136,18 @@ function genId() {
 	return `m_${Date.now()}_${msgSeq}`
 }
 
-/** 锚定时间变更:picker 仅选择日期,时间统一取当日 23:59:59 */
+/**
+ * 锚定时间变更:picker 仅选择日期,时间统一取当日 23:59:59
+ * 限定在演示数据覆盖的历史区间内:区间外的锚点无数据支撑,
+ * 会出现「文案与追问声称某日、图表纹丝不动」的自相矛盾演示,故直接拒绝切换
+ */
 function onAnchorDateChange(e) {
 	const date = e.detail.value
 	if (!date) return
+	if (date < dataDateRange.start || date > dataDateRange.end) {
+		uni.showToast({ title: `演示数据仅覆盖 ${dataDateRange.start} 至 ${dataDateRange.end}`, icon: 'none' })
+		return
+	}
 	anchorDate.value = date
 	anchorTime.value = `${date} 23:59:59`
 	uni.showToast({ title: `演示基准时间已切换为 ${anchorTime.value}`, icon: 'none' })

@@ -177,6 +177,18 @@ export const trendChart = {
 	]
 }
 
+/**
+ * 演示数据覆盖的历史时间区间(起止直接取自趋势图 X 轴,改动 mock 日期无需另行同步)
+ * 用途:约束对话页的锚定时间只能落在该区间内,对应「时间锚定策略」中
+ * 「使其落在历史数据的最新时间段内」这条前提;区间外的锚点没有数据支撑。
+ * 年份与 pages/chat/index.vue 的 DEFAULT_ANCHOR 保持一致。
+ */
+const DATA_YEAR = '2025'
+export const dataDateRange = {
+	start: `${DATA_YEAR}-${trendChart.xAxis[0]}`,
+	end: `${DATA_YEAR}-${trendChart.xAxis[trendChart.xAxis.length - 1]}`
+}
+
 /** 站点信息(静态地图卡片数据,coordType: GCJ-02) */
 export const siteList = [
 	{

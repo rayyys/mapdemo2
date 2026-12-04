@@ -2,11 +2,11 @@
   回答框内嵌静态地图预览卡片
   - 禁止使用原生 <map>:完全由 view + image 构建,规避层级穿透、手势冲突与滚动卡顿
   - 上半区:静态地图预览(16:9),staticMapUrl 为空或加载失败时回退本地路网底图 + CSS 定位大头针
-  - 下半区:站点名称 / 地址 + "去导航"引导
-  - 整卡为单一点击热区,点击唤起外部地图(mapLauncher 探测已安装应用后弹选择列表)
+  - 下半区:站点名称 / 地址 + 两个操作按钮(查看位置 / 去导航)
+  - 两个按钮各自唤起外部地图:查看位置走各家标注点页,去导航走各家路线规划页(停在选择路线页)
 -->
 <template>
-	<view class="map-card" :class="{ pressed: pressing }" @click="handleOpen" @touchstart="pressing = true" @touchend="pressing = false">
+	<view class="map-card">
 		<!-- 地图预览区 -->
 		<view class="map-preview">
 			<image
@@ -27,19 +27,19 @@
 				<text class="site-tag-text">{{ location.name }}</text>
 			</view>
 		</view>
-		<!-- 站点信息与引导栏 -->
+		<!-- 站点信息与操作栏:两个按钮各自触发不同唤起模式 -->
 		<view class="map-info">
 			<view class="info-left">
 				<view class="site-name">{{ location.name }}</view>
 				<view class="site-addr">{{ location.address }}</view>
 			</view>
-			<view class="info-right">
-				<view class="nav-icon-box">
-					<text class="nav-icon">➤</text>
+			<view class="info-actions">
+				<view class="act-btn act-btn-ghost" @click="handleOpen('view')">
+					<text class="act-text">查看位置</text>
 				</view>
-				<view class="nav-label-wrap">
-					<text class="nav-label">去导航</text>
-					<text class="nav-arrow">›</text>
+				<view class="act-btn act-btn-primary" @click="handleOpen('navi')">
+					<text class="act-icon">➤</text>
+					<text class="act-text">去导航</text>
 				</view>
 			</view>
 		</view>
@@ -61,9 +61,6 @@ const LOCAL_FALLBACK = '/static/images/map-preview-placeholder.png'
 /** 图片加载失败标记 */
 const imgFailed = ref(false)
 
-/** 按压反馈 */
-const pressing = ref(false)
-
 /** 优先协议中的 staticMapUrl,为空或加载失败时回退本地底图 */
 const mapSrc = computed(() => {
 	if (!imgFailed.value && props.location.staticMapUrl) {
@@ -76,9 +73,9 @@ function onImgError() {
 	imgFailed.value = true
 }
 
-/** 整卡点击:唤起外部地图(探测已安装地图 → ActionSheet 选择 → 系统选择器/网页兜底) */
-function handleOpen() {
-	openExternalMap(props.location)
+/** 按钮点击:mode = 'view' 查看位置(各家标注点) / 'navi' 导航(各家路线规划页) */
+function handleOpen(mode) {
+	openExternalMap(props.location, mode)
 }
 </script>
 
@@ -89,12 +86,6 @@ function handleOpen() {
 	overflow: hidden;
 	margin: 16rpx 0;
 	box-shadow: 0 4rpx 16rpx rgba(31, 45, 61, 0.08);
-	transition: transform 0.12s ease, box-shadow 0.12s ease;
-}
-
-.map-card.pressed {
-	transform: scale(0.985);
-	box-shadow: 0 2rpx 8rpx rgba(31, 45, 61, 0.12);
 }
 
 .map-preview {
@@ -205,43 +196,52 @@ function handleOpen() {
 	text-overflow: ellipsis;
 }
 
-.info-right {
+.info-actions {
 	display: flex;
 	align-items: center;
-	gap: 14rpx;
+	gap: 12rpx;
 	flex-shrink: 0;
 }
 
-.nav-icon-box {
-	width: 64rpx;
-	height: 64rpx;
-	border-radius: 50%;
+.act-btn {
+	display: flex;
+	align-items: center;
+	height: 60rpx;
+	padding: 0 22rpx;
+	border-radius: 30rpx;
+	transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.act-btn:active {
+	transform: scale(0.96);
+	opacity: 0.88;
+}
+
+.act-btn-ghost {
+	background: #F2F3F5;
+}
+
+.act-btn-ghost .act-text {
+	color: #4E5969;
+}
+
+.act-btn-primary {
 	background: linear-gradient(135deg, #4C6FFF, #2E4FD8);
-	display: flex;
-	align-items: center;
-	justify-content: center;
 }
 
-.nav-icon {
+.act-btn-primary .act-text {
 	color: #ffffff;
-	font-size: 28rpx;
-	transform: rotate(90deg) translateY(-2rpx);
 }
 
-.nav-label-wrap {
-	display: flex;
-	align-items: center;
-	gap: 4rpx;
+.act-icon {
+	color: #ffffff;
+	font-size: 22rpx;
+	margin-right: 6rpx;
+	transform: rotate(90deg);
 }
 
-.nav-label {
-	font-size: 26rpx;
-	color: #4C6FFF;
+.act-text {
+	font-size: 24rpx;
 	font-weight: 500;
-}
-
-.nav-arrow {
-	font-size: 28rpx;
-	color: #A9C4FF;
 }
 </style>

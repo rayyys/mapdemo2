@@ -42,6 +42,11 @@
 				<view class="welcome-desc">
 					可以向我提问订单汇总、趋势分析或站点导航,所有数据基于演示基准时间({{ anchorTime }})生成
 				</view>
+				<!-- 当前下钻数据交付方式(开关在 services/agentService.js 的 DRILL_MODE) -->
+				<view class="mode-tip">
+					<text class="mode-tip-label">下钻数据交付</text>
+					<text class="mode-tip-value">{{ drillModeLabel }}</text>
+				</view>
 				<view class="demo-cards">
 					<view
 						v-for="(card, index) in demoCards"
@@ -96,7 +101,7 @@
 import { ref, nextTick } from 'vue'
 import { onUnload } from '@dcloudio/uni-app'
 import MessageItem from '../../components/chat/MessageItem.vue'
-import { sendChatMessage } from '../../services/agentService.js'
+import { sendChatMessage, DRILL_MODE } from '../../services/agentService.js'
 import { dataDateRange } from '../../mock/demoData.js'
 import { useTypewriterStream, sleep } from '../../composables/useTypewriterStream.js'
 
@@ -123,10 +128,17 @@ const scrollIntoId = ref('')
 /** 欢迎态一键演示卡片 */
 const demoCards = [
 	{ icon: '📊', label: '查看历史订单大类汇总', sub: '柱状图 + 2 级下钻明细', prompt: '查看历史订单大类汇总' },
+	{ icon: '🗺️', label: '各大区订单分布下钻', sub: '大区 → 城市 → 渠道 · 三层', prompt: '查看各大区订单分布' },
 	{ icon: '📈', label: '展示近7日各渠道订单变化', sub: '多渠道趋势折线对比', prompt: '展示近7日各渠道订单变化曲线' },
 	{ icon: '📍', label: '查看核心运营站点位置', sub: '内嵌静态地图预览', prompt: '查看核心运营站点位置' },
 	{ icon: '🧭', label: '导航到核心运营站点', sub: '唤起外部地图应用', prompt: '查看核心运营站点位置并导航' }
 ]
+
+/** 交付模式文案(仅供欢迎态展示,实际行为由服务层常量决定) */
+const drillModeLabel =
+	DRILL_MODE === 'inline'
+		? '单段 Markdown 一次性内联 · 下钻零请求'
+		: '独立明细接口按需查询 · 下钻走异步'
 
 const { typeMarkdown, stopTyping } = useTypewriterStream()
 
@@ -459,7 +471,29 @@ onUnload(() => {
 	color: #86909C;
 	text-align: center;
 	line-height: 1.6;
-	margin-bottom: 56rpx;
+	margin-bottom: 24rpx;
+}
+
+/* 当前下钻交付模式提示 */
+.mode-tip {
+	display: flex;
+	align-items: center;
+	gap: 12rpx;
+	margin-bottom: 40rpx;
+	padding: 10rpx 24rpx;
+	background: #F0F5FF;
+	border-radius: 32rpx;
+}
+
+.mode-tip-label {
+	font-size: 22rpx;
+	color: #86909C;
+}
+
+.mode-tip-value {
+	font-size: 22rpx;
+	color: #4C6FFF;
+	font-weight: 500;
 }
 
 .demo-cards {

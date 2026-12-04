@@ -5,7 +5,8 @@
   - 折线图:点击数据点将各系列数值平铺在顶部固定摘要栏,规避移动端 Tooltip 手指遮挡
   - 触摸端不保留按压态:关闭 axisPointer 与 emphasis(zrender touchend 只派发 mouseup/click,
     不派发 mouseout/globalout,ECharts 收不到 leave 信号,指示线与高亮色会一直残留)
-  - 下钻请求期间展示局部 Loading 遮罩并锁定点击(防连点)
+  - 下钻交付方式自适应:chart block 带 details 走同步状态机(数据已预置),否则走异步明细接口版
+  - 异步下钻请求期间展示局部 Loading 遮罩并锁定点击(防连点);同步版无此窗口
   - 底部"让 Agent 解读当前数据"追问入口
 -->
 <template>
@@ -16,7 +17,7 @@
 				<text class="card-title">{{ stackTop.title }}</text>
 				<text class="unit-tag" v-if="stackTop.unit">{{ stackTop.unit }}</text>
 			</view>
-			<text class="drill-tip" v-if="isBar && currentDrillable && stackTop.level === 0">点击柱体查看明细</text>
+			<text class="drill-tip" v-if="isBar && currentDrillable && stackTop.level === 0">{{ drillTip }}</text>
 		</view>
 
 		<!-- 面包屑路径 -->
@@ -83,6 +84,7 @@
 import { computed, ref } from 'vue'
 import EChartWrapper from './EChartWrapper.vue'
 import { useChartDrillDown } from '../../composables/useChartDrillDown.js'
+import { useChartDrillDownInline } from '../../composables/useChartDrillDown.inline.js'
 
 const props = defineProps({
 	/** 第 0 层汇总 chart block */
@@ -95,16 +97,29 @@ const props = defineProps({
 
 const emit = defineEmits(['ask', 'activate'])
 
+/**
+ * 状态机选型依据是「数据形态」而非全局开关:
+ * chart block 自带 details(后端一次性内联)→ 同步版;否则 → 异步明细接口版。
+ * 交付方式由 services/agentService.js 的 DRILL_MODE 决定,视图层不重复持有该决策。
+ * 两个版本 API 完全同构,且该判定在组件实例生命周期内恒定
+ * (block 对象由页面一次性组装,切换模式需重新提问产生新消息)
+ */
+const isInlineDrill = Array.isArray(props.chart.details) && props.chart.details.length > 0
+const drill = isInlineDrill
+	? useChartDrillDownInline(props.chart, () => props.anchorTime)
+	: useChartDrillDown(props.chart, () => props.anchorTime)
+
 /** 下钻状态机实例 */
-const { drillStack, loading, selectedItem, drillDown, jumpToLevel, goBack } = useChartDrillDown(
-	props.chart,
-	() => props.anchorTime
-)
+const { drillStack, loading, selectedItem, drillDown, jumpToLevel, goBack } = drill
 
 /** 当前层级数据 */
 const stackTop = computed(() => drillStack.value[drillStack.value.length - 1].data)
 /** 当前层级是否允许下钻 */
 const currentDrillable = computed(() => !!stackTop.value.drillable)
+/** 下钻提示:内联模式明确标注零请求,便于两种模式直观对比 */
+const drillTip = computed(() =>
+	isInlineDrill ? '点击柱体查看明细(三层数据已随回答预置,切换零请求)' : '点击柱体查看明细'
+)
 /** 是否柱状图 */
 const isBar = computed(() => stackTop.value.chartType === 'bar')
 

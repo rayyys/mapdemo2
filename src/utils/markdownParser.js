@@ -1,17 +1,41 @@
 /**
- * Markdown 混合解析工具(兼容层)
+ * Markdown 混合解析 / 序列化工具(协议层)
  * 预留能力:当真实后端仅返回单段 Markdown 字符串时,
  * 优先提取约定好的自定义代码块 ```chart-json ... ``` 转为 chart block,
  * 其余文本保留为 markdown block,确保渲染层零改动。
+ *
+ * 下钻数据「一次性内联」约定(见 drilldown_inline_md_sample.md):
+ * - 主图块与明细块共用 ```chart-json 围栏,靠块内 role 区分:
+ *   role 缺省或 "chart" → 可见图表;role = "drill-detail" → 只作为下钻预置数据,不渲染
+ * - 明细块靠 parentId + level 定位,归并后挂到前面最近的 chart block 的 details 上
+ * - 明细块之间不得插入正文,否则会被切成多余的 markdown block
  */
 
 /** 提取 ```chart-json 代码块的正则 */
 const CHART_JSON_RE = /```chart-json\s*([\s\S]*?)```/g
 
+/** 明细块 role 标识 */
+const DRILL_DETAIL_ROLE = 'drill-detail'
+
+/**
+ * chart block 最小可用性校验:只查 chartType 不够,
+ * 缺 xAxis / series 会让 DrillChartCard 的 stackTop 计算属性直接读到 undefined
+ */
+function isValidChartBlock(block) {
+	return !!(
+		block &&
+		typeof block === 'object' &&
+		block.chartType &&
+		Array.isArray(block.xAxis) &&
+		Array.isArray(block.series) &&
+		block.series.length > 0
+	)
+}
+
 /**
  * 将单段 Markdown 解析为有序 blocks 数组
  * @param {string} markdownText 后端返回的单段 Markdown
- * @returns {Array<{type: string}>} blocks 数组
+ * @returns {Array<{type: string}>} blocks 数组(type 可能为 markdown/chart/drill-detail)
  */
 export function extractBlocksFromMarkdown(markdownText) {
 	if (!markdownText || typeof markdownText !== 'string') {
@@ -31,8 +55,10 @@ export function extractBlocksFromMarkdown(markdownText) {
 		// 尝试解析 chart-json 为 chart block
 		try {
 			const chartBlock = JSON.parse(match[1].trim())
-			if (chartBlock && chartBlock.chartType) {
-				blocks.push({ type: 'chart', ...chartBlock })
+			if (isValidChartBlock(chartBlock)) {
+				// 注意:type 必须写在展开之后,否则会被块内自带的 type:"chart" 覆盖回可见图表
+				const isDetail = chartBlock.role === DRILL_DETAIL_ROLE
+				blocks.push({ ...chartBlock, type: isDetail ? 'drill-detail' : 'chart' })
 			} else {
 				throw new Error('invalid chart block')
 			}
@@ -53,15 +79,90 @@ export function extractBlocksFromMarkdown(markdownText) {
 }
 
 /**
- * 统一预处理入口:标准协议 blocks 直接透传;单段字符串走兼容解析
+ * 将 drill-detail 块从渲染序列中摘出,并入前面最近的一个 chart block 的 details 字段。
+ * 采用「替换数组槽位」而非直接变异 host 对象,避免污染 mock 模块里的 chart 常量。
+ * @param {Array} blocks
+ * @returns {Array} 仅含 markdown/chart 的渲染序列
+ */
+export function hoistDrillDetails(blocks) {
+	const out = []
+	let hostIndex = -1
+	const list = blocks || []
+	list.forEach(block => {
+		if (!block) return
+		if (block.type === 'chart') {
+			hostIndex = out.length
+			out.push(block)
+		} else if (block.type === 'drill-detail') {
+			if (hostIndex < 0) {
+				// 明细块出现在任何主图之前:无宿主可挂,丢弃即可,不影响其余内容
+				console.warn('[markdownParser] 丢弃无宿主的下钻明细块:', block.parentId)
+				return
+			}
+			const host = out[hostIndex]
+			if (!Array.isArray(host.details)) {
+				out[hostIndex] = { ...host, details: [] }
+			}
+			out[hostIndex].details.push(block)
+		} else {
+			out.push(block)
+		}
+	})
+	return out
+}
+
+/**
+ * 序列化方向(仅供 Mock 模拟后端拼接 payload / 协议文档使用):
+ * 把主图块与明细块拼成一段带围栏的 Markdown 文本
+ * @param {Array} blocks [主图块, ...明细块]
+ * @param {string} prose 围栏之前的正文 Markdown
+ * @returns {string} 单段 Markdown payload
+ */
+export function buildMarkdownPayload(blocks, prose) {
+	// 页面运行期附加字段不属于后端协议,不能写回 payload
+	const RUNTIME_KEYS = ['visible', 'active', 'full', 'details']
+	const fences = (blocks || [])
+		.filter(Boolean)
+		.map(block => {
+			const clean = {}
+			Object.keys(block).forEach(key => {
+				if (RUNTIME_KEYS.indexOf(key) === -1) clean[key] = block[key]
+			})
+			if (!clean.role) clean.role = clean.parentId ? DRILL_DETAIL_ROLE : 'chart'
+			return '```chart-json\n' + JSON.stringify(clean, null, 2) + '\n```'
+		})
+		.join('\n\n')
+	const text = (prose || '').trim()
+	return text ? text + '\n\n' + fences : fences
+}
+
+/** 判断正文里是否内嵌了 chart-json 围栏(不用全局正则,避免 lastIndex 副作用) */
+function hasChartFence(content) {
+	return typeof content === 'string' && content.indexOf('```chart-json') !== -1
+}
+
+/**
+ * 统一预处理入口:标准协议 blocks 直接透传;单段字符串走兼容解析。
+ * 两种情况下都会展开 markdown 块内嵌的 chart-json 围栏并归并上钻明细,
+ * 因此「结块数组 + 内联图表」混排也能工。
  * @param {Array|string} payload Agent 响应的 blocks 字段
  */
 export function normalizeBlocks(payload) {
-	if (Array.isArray(payload)) {
-		return payload
-	}
 	if (typeof payload === 'string') {
-		return extractBlocksFromMarkdown(payload)
+		return hoistDrillDetails(extractBlocksFromMarkdown(payload))
+	}
+	if (Array.isArray(payload)) {
+		const expanded = []
+		payload.forEach(block => {
+			// 数组里直接夹一段 Markdown 字符串:视作正文块,同样展开其内嵌围栏
+			const item = typeof block === 'string' ? { type: 'markdown', content: block } : block
+			if (item && item.type === 'markdown' && hasChartFence(item.content)) {
+				expanded.push(...extractBlocksFromMarkdown(item.content))
+			} else {
+				expanded.push(item)
+			}
+		})
+		return hoistDrillDetails(expanded)
 	}
 	return []
 }

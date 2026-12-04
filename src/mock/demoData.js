@@ -160,6 +160,235 @@ export const drillDownDetailMap = {
 	}
 }
 
+/**
+ * ============================================================================
+ * 大区三层下钻场景(DRILL_MODE 开关用于对比两种交付方式,数据只有本处一份)
+ * - 第 0 层 大区 / 第 1 层 城市 / 第 2 层 渠道,每层最多 5 柱
+ * - regionDrillDetails 是「扁平明细数组」:每条靠 parentId + level 定位,
+ *   与异步接口的 {parentId, targetLevel} 查询参数一一对应,也与
+ *   单段 Markdown 内联协议(drilldown_inline_md_sample.md)一字不差,
+ *   因此两种模式共用同一份数字,不会出现「子柱之和 ≠ 父柱」。
+ * - 数字自洽校验:每层子项之和等于父柱值,五大区合计 3600
+ * ============================================================================
+ */
+
+/** 大区订单汇总(第 0 层),华东/华南/华北 可下钻,西南/东北 为叶子 */
+export const regionSummaryChart = {
+	type: 'chart',
+	role: 'chart',
+	chartId: 'chart_region_order_01',
+	chartType: 'bar',
+	title: '各大区订单量分布',
+	unit: '单',
+	level: 0,
+	parentId: null,
+	drillable: true,
+	xAxis: ['华东', '华南', '华北', '西南', '东北'],
+	series: [
+		{
+			name: '订单量',
+			data: [
+				{ id: 'r_east', name: '华东', value: 1280, hasChildren: true },
+				{ id: 'r_south', name: '华南', value: 960, hasChildren: true },
+				{ id: 'r_north', name: '华北', value: 720, hasChildren: true },
+				{ id: 'r_sw', name: '西南', value: 430, hasChildren: false },
+				{ id: 'r_ne', name: '东北', value: 210, hasChildren: false }
+			]
+		}
+	]
+}
+
+/** 大区场景的扁平明细数组(3 条第 1 层 + 5 条第 2 层,共 8 块) */
+export const regionDrillDetails = [
+	{
+		type: 'chart',
+		role: 'drill-detail',
+		chartId: 'chart_region_order_01',
+		chartType: 'bar',
+		title: '华东 · 重点城市订单明细',
+		unit: '单',
+		level: 1,
+		parentId: 'r_east',
+		drillable: true,
+		xAxis: ['上海', '杭州', '南京', '苏州'],
+		series: [
+			{
+				name: '订单量',
+				data: [
+					{ id: 'r_east_sh', name: '上海', value: 520, hasChildren: true },
+					{ id: 'r_east_hz', name: '杭州', value: 380, hasChildren: true },
+					{ id: 'r_east_nj', name: '南京', value: 240, hasChildren: false },
+					{ id: 'r_east_sz', name: '苏州', value: 140, hasChildren: false }
+				]
+			}
+		]
+	},
+	{
+		type: 'chart',
+		role: 'drill-detail',
+		chartId: 'chart_region_order_01',
+		chartType: 'bar',
+		title: '华南 · 重点城市订单明细',
+		unit: '单',
+		level: 1,
+		parentId: 'r_south',
+		drillable: true,
+		xAxis: ['深圳', '广州', '东莞'],
+		series: [
+			{
+				name: '订单量',
+				data: [
+					{ id: 'r_south_sz', name: '深圳', value: 420, hasChildren: true },
+					{ id: 'r_south_gz', name: '广州', value: 350, hasChildren: true },
+					{ id: 'r_south_dg', name: '东莞', value: 190, hasChildren: false }
+				]
+			}
+		]
+	},
+	{
+		type: 'chart',
+		role: 'drill-detail',
+		chartId: 'chart_region_order_01',
+		chartType: 'bar',
+		title: '华北 · 重点城市订单明细',
+		unit: '单',
+		level: 1,
+		parentId: 'r_north',
+		drillable: true,
+		xAxis: ['北京', '天津', '石家庄'],
+		series: [
+			{
+				name: '订单量',
+				data: [
+					{ id: 'r_north_bj', name: '北京', value: 400, hasChildren: true },
+					{ id: 'r_north_tj', name: '天津', value: 190, hasChildren: false },
+					{ id: 'r_north_sjz', name: '石家庄', value: 130, hasChildren: false }
+				]
+			}
+		]
+	},
+	{
+		type: 'chart',
+		role: 'drill-detail',
+		chartId: 'chart_region_order_01',
+		chartType: 'bar',
+		title: '上海 · 渠道订单明细',
+		unit: '单',
+		level: 2,
+		parentId: 'r_east_sh',
+		drillable: false,
+		xAxis: ['直营门店', '经销商', '线上商城'],
+		series: [
+			{
+				name: '订单量',
+				data: [
+					{ id: 'r_east_sh_1', name: '直营门店', value: 230, hasChildren: false },
+					{ id: 'r_east_sh_2', name: '经销商', value: 180, hasChildren: false },
+					{ id: 'r_east_sh_3', name: '线上商城', value: 110, hasChildren: false }
+				]
+			}
+		]
+	},
+	{
+		type: 'chart',
+		role: 'drill-detail',
+		chartId: 'chart_region_order_01',
+		chartType: 'bar',
+		title: '杭州 · 渠道订单明细',
+		unit: '单',
+		level: 2,
+		parentId: 'r_east_hz',
+		drillable: false,
+		xAxis: ['直营门店', '线上商城', '合伙人'],
+		series: [
+			{
+				name: '订单量',
+				data: [
+					{ id: 'r_east_hz_1', name: '直营门店', value: 160, hasChildren: false },
+					{ id: 'r_east_hz_2', name: '线上商城', value: 140, hasChildren: false },
+					{ id: 'r_east_hz_3', name: '合伙人', value: 80, hasChildren: false }
+				]
+			}
+		]
+	},
+	{
+		type: 'chart',
+		role: 'drill-detail',
+		chartId: 'chart_region_order_01',
+		chartType: 'bar',
+		title: '深圳 · 渠道订单明细',
+		unit: '单',
+		level: 2,
+		parentId: 'r_south_sz',
+		drillable: false,
+		xAxis: ['直营门店', '线上商城', '经销商'],
+		series: [
+			{
+				name: '订单量',
+				data: [
+					{ id: 'r_south_sz_1', name: '直营门店', value: 200, hasChildren: false },
+					{ id: 'r_south_sz_2', name: '线上商城', value: 150, hasChildren: false },
+					{ id: 'r_south_sz_3', name: '经销商', value: 70, hasChildren: false }
+				]
+			}
+		]
+	},
+	{
+		type: 'chart',
+		role: 'drill-detail',
+		chartId: 'chart_region_order_01',
+		chartType: 'bar',
+		title: '广州 · 渠道订单明细',
+		unit: '单',
+		level: 2,
+		parentId: 'r_south_gz',
+		drillable: false,
+		xAxis: ['直营门店', '经销商', '线上商城'],
+		series: [
+			{
+				name: '订单量',
+				data: [
+					{ id: 'r_south_gz_1', name: '直营门店', value: 150, hasChildren: false },
+					{ id: 'r_south_gz_2', name: '经销商', value: 120, hasChildren: false },
+					{ id: 'r_south_gz_3', name: '线上商城', value: 80, hasChildren: false }
+				]
+			}
+		]
+	},
+	{
+		type: 'chart',
+		role: 'drill-detail',
+		chartId: 'chart_region_order_01',
+		chartType: 'bar',
+		title: '北京 · 渠道订单明细',
+		unit: '单',
+		level: 2,
+		parentId: 'r_north_bj',
+		drillable: false,
+		xAxis: ['直营门店', '经销商', '线上商城'],
+		series: [
+			{
+				name: '订单量',
+				data: [
+					{ id: 'r_north_bj_1', name: '直营门店', value: 210, hasChildren: false },
+					{ id: 'r_north_bj_2', name: '经销商', value: 120, hasChildren: false },
+					{ id: 'r_north_bj_3', name: '线上商城', value: 70, hasChildren: false }
+				]
+			}
+		]
+	}
+]
+
+/**
+ * 由扁平明细数组派生「parentId -> targetLevel -> 明细块」查找表,
+ * 供异步下钻接口复用同一份数据(手写两份必然出现数字不一致)
+ */
+export const regionDrillDetailMap = regionDrillDetails.reduce((acc, detail) => {
+	if (!acc[detail.parentId]) acc[detail.parentId] = {}
+	acc[detail.parentId][detail.level] = detail
+	return acc
+}, {})
+
 /** 多渠道订单趋势(3 条折线,7 天) */
 export const trendChart = {
 	type: 'chart',
@@ -188,6 +417,22 @@ export const dataDateRange = {
 	start: `${DATA_YEAR}-${trendChart.xAxis[0]}`,
 	end: `${DATA_YEAR}-${trendChart.xAxis[trendChart.xAxis.length - 1]}`
 }
+
+/** 大区下钻场景的 Markdown 摘要文本 */
+export const regionMarkdown = [
+	'### 各大区订单量分布',
+	'截至演示基准时间,全国五大区累计下单 **3,600** 单,其中 **华东(1,280 单)** 占比 35.6% 居首:',
+	'',
+	'| 大区 | 订单量 | 占比 |',
+	'| --- | --- | --- |',
+	'| 华东 | 1280 | 35.6% |',
+	'| 华南 | 960 | 26.7% |',
+	'| 华北 | 720 | 20.0% |',
+	'| 西南 | 430 | 11.9% |',
+	'| 东北 | 210 | 5.8% |',
+	'',
+	'华东、华南、华北 支持点击柱体**逐级下钻**(大区 → 城市 → 渠道);西南、东北 为叶子节点,仅展示数值。'
+].join('\n')
 
 /** 站点信息(静态地图卡片数据,coordType: GCJ-02) */
 export const siteList = [

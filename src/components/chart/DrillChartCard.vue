@@ -43,7 +43,9 @@
 				<text class="lazy-text">点击加载交互图表</text>
 			</view>
 			<template v-else>
+				<!-- #ifndef APP-PLUS -->
 				<transition name="drill-fade" mode="out-in">
+				<!-- #endif -->
 					<view :key="stackTop.level + '_' + (stackTop.parentId || 'root')" class="chart-host">
 						<EChartWrapper
 							:option="echartsOption"
@@ -51,7 +53,9 @@
 							@item-click="handleItemClick"
 						/>
 					</view>
+				<!-- #ifndef APP-PLUS -->
 				</transition>
+				<!-- #endif -->
 				<!-- 下钻加载遮罩(防连点) -->
 				<view class="loading-mask" v-if="loading">
 					<view class="spinner"></view>

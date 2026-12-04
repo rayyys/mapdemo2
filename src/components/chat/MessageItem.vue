@@ -4,6 +4,8 @@
   - assistant 消息:左侧头像 + 内容区
     - thinking:思考态动效("正在思考与查询数据...")
     - blocks 按 type 顺序分发渲染,流式完成前仅展示 markdown,完成后平滑淡入其余区块
+    （App 端不包 transition: vue transition 的 CSS 钩子依赖 el.classList/requestAnimationFrame,
+     App 逻辑层无 DOM 环境会抛 TypeError/ReferenceError,故仅 H5/小程序启用进场动画）
 -->
 <template>
 	<view class="message-item" :id="'msg-' + message.id">
@@ -38,7 +40,9 @@
 				<view v-else class="assistant-content">
 					<view class="blocks-wrap" v-if="message.blocks && message.blocks.length">
 						<template v-for="(block, index) in message.blocks" :key="index">
+							<!-- #ifndef APP-PLUS -->
 							<transition name="block-fade">
+							<!-- #endif -->
 							<view v-if="block.visible" class="block-host">
 								<MarkdownBlock v-if="block.type === 'markdown'" :content="block.content" />
 
@@ -59,8 +63,10 @@
 									@select="item => emit('chip-select', item)"
 								/>
 							</view>
-						</transition>
-					</template>
+							<!-- #ifndef APP-PLUS -->
+							</transition>
+							<!-- #endif -->
+						</template>
 					</view>
 
 					<!-- 手动停止提示 -->

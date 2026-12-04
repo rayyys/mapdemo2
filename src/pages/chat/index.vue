@@ -33,7 +33,7 @@
 			scroll-y
 			class="chat-scroll"
 			:scroll-into-view="scrollIntoId"
-			:scroll-with-animation="true"
+			:scroll-with-animation="scrollAnimated"
 		>
 			<!-- 欢迎态 -->
 			<view v-if="messages.length === 0" class="welcome">
@@ -98,7 +98,7 @@
 </template>
 
 <script setup>
-import { ref, nextTick } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import { onUnload } from '@dcloudio/uni-app'
 import MessageItem from '../../components/chat/MessageItem.vue'
 import { sendChatMessage, DRILL_MODE } from '../../services/agentService.js'
@@ -124,6 +124,14 @@ const messages = ref([])
 const inputText = ref('')
 const sending = ref(false)
 const scrollIntoId = ref('')
+
+/**
+ * 跟随滚动动画开关:流式打字期间关闭。
+ * scroll-into-view 触发的是一段动画滚动,而节流窗口(200ms)短于动画时长,
+ * 上一段未结束就被下一次插队,表现为跟随过程抖动/掉帧。
+ * 收尾与单次跳转仍带动画。用派生值而非手动 flag,避免异常路径忘了复位的静默失效。
+ */
+const scrollAnimated = computed(() => !messages.value.some(m => m.status === 'streaming'))
 
 /** 欢迎态一键演示卡片 */
 const demoCards = [
@@ -230,7 +238,7 @@ async function sendMessage(text) {
 				mdBlock.content = partial
 				// 流式期间节流跟随滚动
 				const now = Date.now()
-				if (now - lastScrollTs > 120) {
+				if (now - lastScrollTs > 200) {
 					lastScrollTs = now
 					scrollToBottom()
 				}

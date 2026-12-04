@@ -81,8 +81,12 @@ const canvasId = `app-echart-${getCurrentInstance().uid || Date.now()}`
 
 /** 点击桥接:echarts click params 原样上抛(App 端由 renderjs 经 callMethod 回调) */
 function handleChartClick(params) {
+	// eslint-disable-next-line no-console
+	console.log('[EChartWrapper][logic] handleChartClick', JSON.stringify(params))
 	emit('item-click', params)
 }
+
+defineExpose({ handleChartClick })
 
 onBeforeUnmount(() => {
 	// 交由各渲染通道内部 dispose,此处仅清空引用
@@ -197,9 +201,13 @@ export default {
 			this.chart.setOption(this.pendingOption, { notMerge: true })
 			this.pendingOption = null
 			this.retryCount = 0
+			// eslint-disable-next-line no-console
+			console.log('[EChartWrapper][renderjs] inited', this.canvasId, width + 'x' + height, 'dpr=' + dpr, 'ownerInstance=', !!this.$ownerInstance)
 
 			// 点击事件:echarts 在 DOM canvas 上原生接管触摸,拾取后回调逻辑层
 			this.chart.on('click', (params) => {
+				// eslint-disable-next-line no-console
+				console.log('[EChartWrapper][renderjs] chart click', params.dataIndex, params.name, 'ownerInstance=', !!this.$ownerInstance)
 				if (!this.$ownerInstance) return
 				this.$ownerInstance.callMethod('handleChartClick', {
 					componentType: params.componentType,
@@ -209,6 +217,8 @@ export default {
 					name: params.name,
 					value: params.value
 				})
+				// eslint-disable-next-line no-console
+				console.log('[EChartWrapper][renderjs] callMethod sent')
 			})
 		},
 		/** 延迟重试初始化(上限 MAX_RETRY 次,超出即放弃) */

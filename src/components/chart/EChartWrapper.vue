@@ -9,8 +9,8 @@
     触摸/点击事件也由 echarts 原生接管(无需手动桥接 touch)。
   - 层级切换时由父组件替换 option 引用,内部统一以 notMerge 整体重设
   - 点击事件将 echarts click params 关键字段向上抛出,由 DrillChartCard 映射回业务数据
-    (callMethod 依赖 $ownerInstance.ownerId,本版本 uni-app 逻辑层不下发 .vOwnerId,
-     由 data-owner-uid + fixOwnerBridge 回写描述符修复,详见 fixOwnerBridge 注释)
+    (App 端主通道为 plus.storage 信箱:官方 callMethod 在生产包会被逻辑层静默丢弃,
+     详见 utils/clickMailbox.js;data-owner-uid + fixOwnerBridge 仅作 dev 兜底)
   - 注意:App 端 option 经逻辑层→视图层序列化传输,不支持函数型配置(如 formatter)
 -->
 <template>
@@ -47,7 +47,10 @@
 </template>
 
 <script setup>
-import { ref, onBeforeUnmount, getCurrentInstance } from 'vue'
+import { ref, onMounted, onBeforeUnmount, getCurrentInstance } from 'vue'
+// #ifdef APP-PLUS
+import { subscribeClickMailbox, unsubscribeClickMailbox } from '../../utils/clickMailbox.js'
+// #endif
 // #ifndef APP-PLUS
 import UniEcharts from 'uni-echarts'
 import { provideEcharts } from 'uni-echarts/shared'
@@ -90,7 +93,7 @@ const canvasId = `app-echart-${instanceUid}`
  */
 const ownerUid = String(instanceUid)
 
-/** 点击桥接:echarts click params 原样上抛(App 端由 renderjs 经 callMethod 回调) */
+/** 点击桥接:echarts click params 原样上抛 */
 function handleChartClick(params) {
 	// eslint-disable-next-line no-console
 	console.log('[EChartWrapper][logic] handleChartClick', JSON.stringify(params))
@@ -99,7 +102,30 @@ function handleChartClick(params) {
 
 defineExpose({ handleChartClick })
 
+// #ifdef APP-PLUS
+/**
+ * App 端统一派发入口:点击经 plus.storage 信箱到达(见 utils/clickMailbox.js),
+ * dev 构建下官方 callMethod 可能同时到达,按 ts + dataIndex 去重
+ */
+let lastClickKey = ''
+
+function dispatchChartClick(params) {
+	if (!params) return
+	const key = `${params.ts || 0}_${params.dataIndex}_${params.name}`
+	if (key === lastClickKey) return
+	lastClickKey = key
+	handleChartClick(params)
+}
+
+onMounted(() => {
+	subscribeClickMailbox(ownerUid, dispatchChartClick)
+})
+// #endif
+
 onBeforeUnmount(() => {
+	// #ifdef APP-PLUS
+	unsubscribeClickMailbox(ownerUid)
+	// #endif
 	// 交由各渲染通道内部 dispose,此处仅清空引用
 })
 </script>
@@ -240,21 +266,34 @@ export default {
 			// eslint-disable-next-line no-console
 			console.log('[EChartWrapper][renderjs] inited', this.canvasId, width + 'x' + height, 'dpr=' + dpr, 'ownerInstance=', !!this.$ownerInstance, 'ownerUid=', this._ownerUid)
 
-			// 点击事件:echarts 在 DOM canvas 上原生接管触摸,拾取后回调逻辑层
+			// 点击事件:echarts 在 DOM canvas 上原生接管触摸,拾取后回传逻辑层
 			this.chart.on('click', (params) => {
 				// eslint-disable-next-line no-console
 				console.log('[EChartWrapper][renderjs] chart click', params.dataIndex, params.name, 'ownerInstance=', !!this.$ownerInstance)
-				if (!this.$ownerInstance) return
-				// 兜底:$ownerInstance 在 mounted 后期才注入,发桥接前再补一次 ownerId
-				this.fixOwnerBridge()
-				this.$ownerInstance.callMethod('handleChartClick', {
+				const payload = {
 					componentType: params.componentType,
 					seriesType: params.seriesType,
 					seriesIndex: params.seriesIndex,
 					dataIndex: params.dataIndex,
 					name: params.name,
-					value: params.value
-				})
+					value: params.value,
+					ts: Date.now()
+				}
+				// 主通道:plus.storage 信箱(renderjs 与逻辑层共享原生存储,生产包可用)
+				if (this._ownerUid && typeof plus !== 'undefined' && plus.storage) {
+					try {
+						plus.storage.setItem('uni-echart-click-' + this._ownerUid, JSON.stringify(payload))
+						// eslint-disable-next-line no-console
+						console.log('[EChartWrapper][renderjs] mailbox written', this._ownerUid)
+					} catch (e) {
+						// eslint-disable-next-line no-console
+						console.error('[EChartWrapper][renderjs] mailbox failed', e)
+					}
+				}
+				// 兜底通道:官方 callMethod(仅 dev 构建可达,生产包会被逻辑层静默丢弃)
+				if (!this.$ownerInstance) return
+				this.fixOwnerBridge()
+				this.$ownerInstance.callMethod('handleChartClick', payload)
 				// eslint-disable-next-line no-console
 				console.log('[EChartWrapper][renderjs] callMethod sent')
 			})

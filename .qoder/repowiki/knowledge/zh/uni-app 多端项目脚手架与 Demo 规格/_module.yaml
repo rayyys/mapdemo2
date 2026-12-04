@@ -1,0 +1,14 @@
+schema_version: 1
+module_path: ""
+title: uni-app 多端项目脚手架与 Demo 规格
+scope:
+    - .gitignore
+    - index.html
+    - package.json
+    - package-lock.json
+    - vite.config.js
+    - shims-uni.d.ts
+    - uniapp_agent_chart_demo_spec.md
+source_files: []
+depends_on: []
+related_to: []

@@ -1,0 +1,22 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: zh-CN
+branch: main
+nodes_managed: true
+exported_at: "2026-12-04T00:57:55Z"
+modules:
+    "":
+        dir_name: uni-app 多端项目脚手架与 Demo 规格
+        title: uni-app 多端项目脚手架与 Demo 规格
+        scope:
+            - .gitignore
+            - index.html
+            - package.json
+            - package-lock.json
+            - vite.config.js
+            - shims-uni.d.ts
+            - uniapp_agent_chart_demo_spec.md
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []

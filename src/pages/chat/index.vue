@@ -22,7 +22,7 @@
 				</picker> -->
 				<!-- 返回首页入口:重置对话回到欢迎态 -->
 				<view class="home-btn" @click="onBackHome">
-					<text class="home-icon">🏠</text>
+					<
 					<text class="home-text">首页</text>
 				</view>
 			</view>

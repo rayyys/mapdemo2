@@ -5,16 +5,19 @@
 - [EChartWrapper.vue](file://src/components/chart/EChartWrapper.vue)
 - [DrillChartCard.vue](file://src/components/chart/DrillChartCard.vue)
 - [useChartDrillDown.js](file://src/composables/useChartDrillDown.js)
+- [clickMailbox.js](file://src/utils/clickMailbox.js)
 - [package.json](file://package.json)
 - [vite.config.js](file://vite.config.js)
 </cite>
 
 ## 更新摘要
 **变更内容**   
-- 新增 App 端 callMethod 桥接机制修复，通过 data-owner-uid 属性实现 UID 传播
-- 添加 fixOwnerBridge 方法解决 owner 实例引用问题
-- 增强事件处理器参数传递和点击事件回退处理
-- 完善图表点击事件和下钻功能的稳定性保障
+- **重大改进**：App端图表点击事件处理机制从callMethod改为基于plus.storage的mailbox模式
+- 新增clickMailbox.js工具函数，提供视图层到逻辑层的可靠通信通道
+- 增强ownerUid传播机制，通过data-owner-uid属性确保组件实例唯一性
+- 完善fixOwnerBridge方法，修复$ownerInstance引用问题作为开发环境兜底
+- 实现双通道事件传递：主通道使用storage信箱，备用通道保留callMethod
+- 增加点击去重机制，防止重复派发导致的性能问题
 
 ## 目录
 
@@ -35,9 +38,9 @@
 - 在 H5 与小程序端，通过 `uni-echarts` 组件桥接统一渲染；
 - 在 App 端，使用 `renderjs` 视图层直连真实 DOM Canvas，规避逻辑层 Canvas 上下文"指令缓冲"导致的空白问题；
 - 以"替换 option 引用 + notMerge 整体重设"的方式驱动数据更新；
-- 将点击事件从视图层回调到逻辑层，由上层业务组件完成下钻、摘要展示等交互；
+- **重大改进**：将点击事件从视图层回调到逻辑层，采用基于 plus.storage 的 mailbox 模式，确保生产包环境下事件稳定传递；
 - 提供尺寸自适应、加载态同步、实例生命周期管理与内存泄漏防护策略；
-- **新增**：修复 App 端 callMethod 桥接机制，确保图表点击事件和下钻功能稳定可靠。
+- **新增**：增强的 ownerUid 传播机制和 bridge 修复机制，确保图表点击事件和下钻功能在所有环境下稳定可靠。
 
 该适配层位于图表卡片容器之下，向上暴露统一的 `option`、`height`、`loading` 与 `item-click` 契约，向下屏蔽三端差异。
 
@@ -48,11 +51,12 @@
 
 ## 项目结构
 
-图表相关代码集中在 `src/components/chart` 与 `src/composables` 中：
+图表相关代码集中在 `src/components/chart`、`src/composables` 与 `src/utils` 中：
 
 - `EChartWrapper.vue`：跨端渲染适配层，负责 H5/小程序与 App 双通道选择、实例初始化、尺寸同步、事件桥接及 owner 实例修复；
 - `DrillChartCard.vue`：带下钻能力的图表卡片容器，负责构建 `option`、处理点击、管理摘要栏与面包屑；
 - `useChartDrillDown.js`：下钻状态机，维护层级栈、缓存、防连点锁与选中项；
+- `clickMailbox.js`：**新增** App 端视图层到逻辑层的点击信箱工具函数，基于 plus.storage 实现可靠通信；
 - `vite.config.js`：注册 `UniEcharts` 插件并排除 `uni-echarts` 预构建依赖；
 - `package.json`：声明 `echarts` 与 `uni-echarts` 依赖及多端构建脚本。
 
@@ -61,24 +65,29 @@ graph TB
 Drill["DrillChartCard.vue<br/>图表卡片容器"] --> Wrapper["EChartWrapper.vue<br/>跨端适配层"]
 Wrapper --> UniEcharts["uni-echarts<br/>H5/小程序通道"]
 Wrapper --> RenderJS["renderjs<br/>App 视图层通道"]
+Wrapper --> Mailbox["clickMailbox.js<br/>Storage 信箱"]
 Drill --> State["useChartDrillDown.js<br/>下钻状态机"]
 Wrapper --> ECharts["echarts<br/>图表引擎"]
 Vite["vite.config.js<br/>UniEcharts 插件"] --> UniEcharts
 Wrapper --> OwnerFix["fixOwnerBridge<br/>owner 实例修复"]
+RenderJS --> Storage["plus.storage<br/>消息存储"]
+Storage --> Mailbox
 ```
 
 **图示来源**
 - [EChartWrapper.vue:16-47](file://src/components/chart/EChartWrapper.vue#L16-L47)
 - [DrillChartCard.vue:46-58](file://src/components/chart/DrillChartCard.vue#L46-L58)
 - [useChartDrillDown.js:15-99](file://src/composables/useChartDrillDown.js#L15-L99)
+- [clickMailbox.js:1-83](file://src/utils/clickMailbox.js#L1-L83)
 - [vite.config.js:1-9](file://vite.config.js#L1-L9)
 
 **章节来源**
 - [DrillChartCard.vue:1-78](file://src/components/chart/DrillChartCard.vue#L1-L78)
 - [EChartWrapper.vue:1-47](file://src/components/chart/EChartWrapper.vue#L1-L47)
 - [useChartDrillDown.js:1-100](file://src/composables/useChartDrillDown.js#L1-L100)
+- [clickMailbox.js:1-83](file://src/utils/clickMailbox.js#L1-L83)
 - [vite.config.js:1-25](file://vite.config.js#L1-L25)
-- [package.json:40-62](file://package.json#L40-L62)
+- [package.json:40-62](file://package.json#L40-62)
 
 ## 核心组件
 
@@ -89,9 +98,9 @@ Wrapper --> OwnerFix["fixOwnerBridge<br/>owner 实例修复"]
 - H5/小程序：使用 `UniEcharts` 组件，传入 `option`、`update-options`、`support-hover`、`loading`、`loading-options`、`custom-style`，并在 `inited` 后重新应用一次 `option`，防止初始化竞态；
 - App：渲染一个宿主 `view`，通过 `canvas-id-bridge`、`option`、`loading-flag` 与 `change:*` 桥接到 `renderModule`，由 `renderjs` 创建真实 DOM Canvas 并直接调用 `echarts.init`。
 
-**更新**：新增了 owner 实例修复机制，通过 `data-owner-uid` 属性传递组件 UID，并使用 `fixOwnerBridge` 方法修复 `$ownerInstance` 引用问题，确保 callMethod 能正确回调逻辑层方法。
+**重大改进**：新增了基于 storage 的 mailbox 事件传递机制，通过 `data-owner-uid` 属性传递组件 UID，并使用 `fixOwnerBridge` 方法修复 `$ownerInstance` 引用问题作为开发环境兜底。主通道使用 `plus.storage` 信箱进行事件传递，确保生产包环境下事件稳定可靠。
 
-组件对外暴露 `option`、`height`、`loading` 三个属性，以及 `item-click` 事件。App 端通过 `$ownerInstance.callMethod` 将点击参数回传到逻辑层的 `handleChartClick`，再由父组件消费。
+组件对外暴露 `option`、`height`、`loading` 三个属性，以及 `item-click` 事件。App 端通过订阅 clickMailbox 接收点击参数，再由父组件消费。
 
 ```mermaid
 classDiagram
@@ -102,12 +111,19 @@ class EChartWrapper {
 +String ownerUid
 +handleInited()
 +handleChartClick(params)
++dispatchChartClick(params)
 +onCanvasIdBridge(id)
 +onOptionChange(option)
 +syncSize()
 +onLoadingChange(loading)
 +tryInit()
 +retry()
+}
+class ClickMailbox {
++subscribeClickMailbox(uid, handler)
++unsubscribeClickMailbox(uid)
++consume(key)
++flush()
 }
 class DrillChartCard {
 +echartsOption
@@ -129,6 +145,7 @@ class OwnerBridge {
 +ownerVm.$vm.ownerId
 }
 DrillChartCard --> EChartWrapper : "传入 option / height / loading"
+EChartWrapper --> ClickMailbox : "订阅/取消订阅"
 EChartWrapper --> useChartDrillDown : "item-click 触发下钻"
 EChartWrapper --> OwnerBridge : "owner 实例修复"
 ```
@@ -139,6 +156,7 @@ EChartWrapper --> OwnerBridge : "owner 实例修复"
 - [DrillChartCard.vue:115-187](file://src/components/chart/DrillChartCard.vue#L115-L187)
 - [DrillChartCard.vue:207-224](file://src/components/chart/DrillChartCard.vue#L207-L224)
 - [useChartDrillDown.js:15-99](file://src/composables/useChartDrillDown.js#L15-L99)
+- [clickMailbox.js:58-82](file://src/utils/clickMailbox.js#L58-L82)
 
 **章节来源**
 - [EChartWrapper.vue:16-47](file://src/components/chart/EChartWrapper.vue#L16-L47)
@@ -176,9 +194,22 @@ EChartWrapper --> OwnerBridge : "owner 实例修复"
 **章节来源**
 - [useChartDrillDown.js:1-100](file://src/composables/useChartDrillDown.js#L1-L100)
 
+### ClickMailbox：App端点击信箱工具
+
+**新增** `clickMailbox.js` 提供了 App 端视图层到逻辑层的可靠通信机制：
+
+- 基于 `plus.storage` 实现跨层消息传递；
+- 提供 `subscribeClickMailbox` 和 `unsubscribeClickMailbox` 方法进行订阅管理；
+- 使用全局轮询定时器（150ms间隔）消费消息；
+- 自动清理历史残留消息，避免重复派发；
+- 支持多图表实例共享同一轮询器，提升性能。
+
+**章节来源**
+- [clickMailbox.js:1-83](file://src/utils/clickMailbox.js#L1-L83)
+
 ## 架构总览
 
-下图展示 H5/小程序与 App 两条渲染通道的职责边界与数据流向，包括新增的 owner 实例修复流程。
+下图展示 H5/小程序与 App 两条渲染通道的职责边界与数据流向，包括新增的 storage 信箱模式和 owner 实例修复流程。
 
 ```mermaid
 sequenceDiagram
@@ -186,6 +217,8 @@ participant Parent as "DrillChartCard"
 participant Wrapper as "EChartWrapper"
 participant Bridge as "uni-echarts"
 participant Render as "renderjs"
+participant Mailbox as "clickMailbox"
+participant Storage as "plus.storage"
 participant Engine as "echarts"
 Parent->>Wrapper : "传入 option / height / loading"
 alt "H5/小程序"
@@ -202,9 +235,12 @@ Render->>Render : "fixOwnerBridge(ownerVm, instanceVm)"
 Render->>Engine : "init(canvas, width, height, dpr)"
 Render->>Engine : "setOption(option, notMerge)"
 Engine-->>Render : "click params"
-Render->>Render : "fixOwnerBridge() (回退处理)"
-Render->>Wrapper : "$ownerInstance.callMethod(handleChartClick)"
+Render->>Storage : "写入点击消息 (key=ownerUid)"
+Storage-->>Mailbox : "轮询读取消息"
+Mailbox->>Wrapper : "dispatchChartClick(params)"
+Wrapper->>Wrapper : "去重检查 (ts_dataIndex_name)"
 Wrapper-->>Parent : "emit item-click"
+Note over Render,Wrapper : 备用通道 : callMethod (仅dev环境)
 end
 ```
 
@@ -213,6 +249,7 @@ end
 - [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
 - [EChartWrapper.vue:136-198](file://src/components/chart/EChartWrapper.vue#L136-L198)
 - [EChartWrapper.vue:244-260](file://src/components/chart/EChartWrapper.vue#L244-L260)
+- [clickMailbox.js:24-51](file://src/utils/clickMailbox.js#L24-L51)
 
 ## 关键组件详解
 
@@ -243,7 +280,10 @@ end
 - `tryInit` 创建 canvas、计算宽高与 dpr、`echarts.init`、`setOption`、绑定 click 事件；
 - `retry` 延迟重试，最多重试固定次数。
 
-**更新**：新增了 `fixOwnerBridge` 方法，用于修复 `$ownerInstance` 引用问题，确保 callMethod 能正确回调逻辑层方法。
+**重大改进**：点击事件处理采用双通道机制：
+- **主通道**：通过 `plus.storage.setItem('uni-echart-click-' + ownerUid, JSON.stringify(payload))` 写入消息到 storage；
+- **备用通道**：保留原有的 `$ownerInstance.callMethod` 作为开发环境兜底；
+- **增强修复**：`fixOwnerBridge` 方法在每次事件处理时都执行，确保 owner 实例引用正确。
 
 ```mermaid
 flowchart TD
@@ -262,6 +302,12 @@ SetOption --> BindClick["绑定 click 事件"]
 BindClick --> FixOwner["fixOwnerBridge() (回退处理)"]
 FixOwner --> End
 Retry --> TryInit
+subgraph ClickEvent["点击事件处理"]
+ChartClick["echarts click"] --> Payload["构造payload对象"]
+Payload --> WriteStorage["写入plus.storage"]
+WriteStorage --> CallMethod["备用:callMethod"]
+CallMethod --> Dispatch["dispatchChartClick"]
+end
 ```
 
 **图示来源**
@@ -269,7 +315,7 @@ Retry --> TryInit
 - [EChartWrapper.vue:123-162](file://src/components/chart/EChartWrapper.vue#L123-L162)
 - [EChartWrapper.vue:163-223](file://src/components/chart/EChartWrapper.vue#L163-L223)
 - [EChartWrapper.vue:224-229](file://src/components/chart/EChartWrapper.vue#L224-L229)
-- [EChartWrapper.vue:185-198](file://src/components/chart/EChartWrapper.vue#L185-L198)
+- [EChartWrapper.vue:269-299](file://src/components/chart/EChartWrapper.vue#L269-L299)
 
 ### 图表实例生命周期管理
 
@@ -300,12 +346,12 @@ Retry --> TryInit
 
 ### 事件传递方案
 
-点击事件在不同通道中的传递路径不同：
+**重大改进**：点击事件在不同通道中的传递路径已完全重构：
 
 - H5/小程序：`UniEcharts` 触发 `@click`，`handleChartClick` 上抛 `item-click`；
-- App：`renderjs` 中 `chart.on('click')` 通过 `$ownerInstance.callMethod('handleChartClick', ...)` 回调逻辑层方法，再上抛 `item-click`。
+- App：**主通道** `renderjs` 中将点击参数写入 `plus.storage`，通过 `clickMailbox` 模块轮询消费，再调用 `dispatchChartClick` 进行去重处理后上抛 `item-click`；**备用通道**保留原有的 `$ownerInstance.callMethod` 作为开发环境兜底。
 
-**更新**：增强了 App 端的事件处理机制，添加了 owner 实例修复和回退处理，确保点击事件能够稳定地传递到逻辑层。
+`dispatchChartClick` 方法实现了点击去重机制，通过 `ts + dataIndex + name` 组合作为键值，防止重复派发导致的性能问题。
 
 `DrillChartCard.handleItemClick` 根据图表类型区分处理：
 
@@ -316,18 +362,18 @@ Retry --> TryInit
 sequenceDiagram
 participant User as "用户"
 participant Chart as "echarts"
-participant Render as "renderjs/H5通道"
+participant Render as "renderjs"
+participant Storage as "plus.storage"
+participant Mailbox as "clickMailbox"
 participant Wrapper as "EChartWrapper"
 participant Card as "DrillChartCard"
 participant State as "useChartDrillDown"
 User->>Chart : "点击数据点"
 Chart-->>Render : "click params"
-alt "App 端"
-Render->>Render : "fixOwnerBridge() (回退处理)"
-Render->>Wrapper : "$ownerInstance.callMethod(handleChartClick)"
-else "H5/小程序"
-Render->>Wrapper : "@click"
-end
+Render->>Storage : "写入消息 (ownerUid key)"
+Storage-->>Mailbox : "轮询读取"
+Mailbox->>Wrapper : "dispatchChartClick(params)"
+Wrapper->>Wrapper : "去重检查"
 Wrapper->>Card : "emit item-click"
 Card->>Card : "判断图表类型"
 alt "折线图"
@@ -340,13 +386,17 @@ end
 
 **图示来源**
 - [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
-- [EChartWrapper.vue:244-260](file://src/components/chart/EChartWrapper.vue#L244-L260)
+- [EChartWrapper.vue:112-118](file://src/components/chart/EChartWrapper.vue#L112-L118)
+- [EChartWrapper.vue:269-299](file://src/components/chart/EChartWrapper.vue#L269-L299)
+- [clickMailbox.js:24-51](file://src/utils/clickMailbox.js#L24-L51)
 - [DrillChartCard.vue:207-224](file://src/components/chart/DrillChartCard.vue#L207-L224)
 - [useChartDrillDown.js:36-76](file://src/composables/useChartDrillDown.js#L36-L76)
 
 **章节来源**
 - [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
-- [EChartWrapper.vue:244-260](file://src/components/chart/EChartWrapper.vue#L244-L260)
+- [EChartWrapper.vue:112-118](file://src/components/chart/EChartWrapper.vue#L112-L118)
+- [EChartWrapper.vue:269-299](file://src/components/chart/EChartWrapper.vue#L269-L299)
+- [clickMailbox.js:24-51](file://src/utils/clickMailbox.js#L24-L51)
 - [DrillChartCard.vue:207-224](file://src/components/chart/DrillChartCard.vue#L207-L224)
 
 ### 跨端兼容性配置示例
@@ -355,7 +405,8 @@ end
 - Vite 插件：`vite.config.js` 引入 `UniEcharts()` 插件，并将 `uni-echarts` 加入 `optimizeDeps.exclude`；
 - 条件编译：`EChartWrapper.vue` 使用 `#ifndef APP-PLUS` 与 `#ifdef APP-PLUS` 区分渲染通道；
 - 选项限制：App 端 `option` 经序列化传输，不支持函数型配置（如 `formatter`），颜色需以静态值携带；
-- **新增**：App 端通过 `data-owner-uid` 属性传递组件 UID，确保 owner 实例引用正确。
+- **重大改进**：App 端通过 `data-owner-uid` 属性传递组件 UID，结合 `clickMailbox` 模块实现可靠的跨层通信；
+- **新增**：`clickMailbox.js` 提供统一的信箱订阅/取消订阅接口，支持多图表实例共享轮询器。
 
 **章节来源**
 - [package.json:57-60](file://package.json#L57-L60)
@@ -363,6 +414,7 @@ end
 - [vite.config.js:10-14](file://vite.config.js#L10-L14)
 - [EChartWrapper.vue:1-15](file://src/components/chart/EChartWrapper.vue#L1-L15)
 - [DrillChartCard.vue:152-155](file://src/components/chart/DrillChartCard.vue#L152-L155)
+- [clickMailbox.js:1-83](file://src/utils/clickMailbox.js#L1-L83)
 
 ## 依赖关系分析
 
@@ -375,8 +427,10 @@ Drill["DrillChartCard.vue"] --> Wrapper["EChartWrapper.vue"]
 Wrapper --> UniEchartsComp["uni-echarts 组件"]
 Wrapper --> RenderJS["renderjs"]
 Wrapper --> ECharts
+Wrapper --> Mailbox["clickMailbox.js"]
 Wrapper --> OwnerFix["fixOwnerBridge<br/>owner 实例修复"]
 Drill --> State["useChartDrillDown.js"]
+Mailbox --> Storage["plus.storage"]
 ```
 
 **图示来源**
@@ -385,12 +439,14 @@ Drill --> State["useChartDrillDown.js"]
 - [DrillChartCard.vue:46-58](file://src/components/chart/DrillChartCard.vue#L46-L58)
 - [EChartWrapper.vue:49-55](file://src/components/chart/EChartWrapper.vue#L49-L55)
 - [EChartWrapper.vue:107-109](file://src/components/chart/EChartWrapper.vue#L107-L109)
+- [clickMailbox.js:1-83](file://src/utils/clickMailbox.js#L1-L83)
 
 **章节来源**
-- [package.json:40-62](file://package.json#L40-L62)
+- [package.json:40-62](file://package.json#L40-62)
 - [vite.config.js:1-25](file://vite.config.js#L1-L25)
 - [DrillChartCard.vue:80-110](file://src/components/chart/DrillChartCard.vue#L80-L110)
 - [EChartWrapper.vue:49-105](file://src/components/chart/EChartWrapper.vue#L49-L105)
+- [clickMailbox.js:1-83](file://src/utils/clickMailbox.js#L1-L83)
 
 ## 性能与内存优化
 
@@ -410,25 +466,31 @@ Drill --> State["useChartDrillDown.js"]
 - App 端 `beforeUnmount` 调用 `chart.dispose()` 释放实例；
 - 组件卸载钩子仅清空引用，确保各通道自行管理资源；
 - `renderjs` 实例属性不进入响应式系统，减少不必要的代理开销；
-- 重试上限 `MAX_RETRY` 防止无限轮询。
+- 重试上限 `MAX_RETRY` 防止无限轮询；
+- **新增**：`clickMailbox` 模块在最后一个订阅者退出时自动停止轮询定时器，避免内存泄漏。
 
 **章节来源**
 - [EChartWrapper.vue:102-105](file://src/components/chart/EChartWrapper.vue#L102-L105)
 - [EChartWrapper.vue:128-133](file://src/components/chart/EChartWrapper.vue#L128-L133)
 - [EChartWrapper.vue:263-267](file://src/components/chart/EChartWrapper.vue#L263-L267)
+- [clickMailbox.js:76-82](file://src/utils/clickMailbox.js#L76-L82)
 
 ### 渲染性能调优
 
 - 使用 `notMerge` 整体重设 option，避免增量合并带来的复杂 diff；
 - App 端显式传入 `devicePixelRatio`、`width`、`height`，避免 CSS 拉伸变形；
 - 折线图启用内置 `dataZoom`，当类目较多时提升交互体验；
-- 柱状图颜色以静态值携带，兼容 App 端序列化限制。
+- 柱状图颜色以静态值携带，兼容 App 端序列化限制；
+- **新增**：点击事件去重机制，通过 `ts + dataIndex + name` 组合键防止重复派发；
+- **新增**：全局轮询定时器共享，多图表实例共用同一轮询器，减少定时器开销。
 
 **章节来源**
 - [EChartWrapper.vue:17-27](file://src/components/chart/EChartWrapper.vue#L17-L27)
 - [EChartWrapper.vue:229-235](file://src/components/chart/EChartWrapper.vue#L229-L235)
+- [EChartWrapper.vue:112-118](file://src/components/chart/EChartWrapper.vue#L112-L118)
 - [DrillChartCard.vue:138-140](file://src/components/chart/DrillChartCard.vue#L138-L140)
 - [DrillChartCard.vue:171-185](file://src/components/chart/DrillChartCard.vue#L171-L185)
+- [clickMailbox.js:20-22](file://src/utils/clickMailbox.js#L20-L22)
 
 ## 常见问题与排错
 
@@ -464,16 +526,17 @@ Drill --> State["useChartDrillDown.js"]
 排查要点：
 
 - H5/小程序：确认 `@click` 已绑定且 `handleChartClick` 已上抛；
-- App：确认 `renderjs` 中 `chart.on('click')` 已通过 `$ownerInstance.callMethod` 回调逻辑层；
-- **新增**：确认 `fixOwnerBridge` 已正确修复 owner 实例引用；
+- App：**主通道**确认 `clickMailbox` 订阅正常，`plus.storage` 写入成功；**备用通道**确认 `fixOwnerBridge` 已正确修复 owner 实例引用；
+- **新增**：检查点击去重机制是否误拦截了有效点击；
 - 父组件：确认 `DrillChartCard.handleItemClick` 已接收并处理。
 
-**更新**：新增了 owner 实例修复相关的排查要点，确保 App 端点击事件能够正常触发。
+**重大改进**：新增了基于 storage 的 mailbox 模式排查要点，确保 App 端点击事件在生产包环境下能够正常触发。
 
 **章节来源**
 - [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
-- [EChartWrapper.vue:185-198](file://src/components/chart/EChartWrapper.vue#L185-L198)
-- [EChartWrapper.vue:244-260](file://src/components/chart/EChartWrapper.vue#L244-L260)
+- [EChartWrapper.vue:112-118](file://src/components/chart/EChartWrapper.vue#L112-L118)
+- [EChartWrapper.vue:269-299](file://src/components/chart/EChartWrapper.vue#L269-L299)
+- [clickMailbox.js:24-51](file://src/utils/clickMailbox.js#L24-L51)
 - [DrillChartCard.vue:207-224](file://src/components/chart/DrillChartCard.vue#L207-L224)
 
 ### 下钻请求被锁定
@@ -488,22 +551,26 @@ Drill --> State["useChartDrillDown.js"]
 
 ### App 端 callMethod 桥接失败
 
-**新增**：根因：当前 uni-app 版本的逻辑层不下发 `.vOwnerId` 特殊属性，导致视图层 `$ownerInstance.ownerId` 为空，callMethod 静默丢弃。  
-解决：通过 `data-owner-uid` 属性传递组件 UID，使用 `fixOwnerBridge` 方法回写描述符，恢复官方桥接机制。
+**重大改进**：根因：当前 uni-app 版本的逻辑层不下发 `.vOwnerId` 特殊属性，导致视图层 `$ownerInstance.ownerId` 为空，callMethod 静默丢弃。  
+解决：**主通道**改用 `plus.storage` 信箱模式，通过 `data-owner-uid` 属性传递组件 UID，使用 `clickMailbox` 模块进行可靠通信；**备用通道**保留 `fixOwnerBridge` 方法作为开发环境兜底。
 
 **章节来源**
 - [EChartWrapper.vue:85-91](file://src/components/chart/EChartWrapper.vue#L85-L91)
 - [EChartWrapper.vue:185-198](file://src/components/chart/EChartWrapper.vue#L185-L198)
+- [EChartWrapper.vue:293-299](file://src/components/chart/EChartWrapper.vue#L293-L299)
+- [clickMailbox.js:1-12](file://src/utils/clickMailbox.js#L1-L12)
 
 ## 结论
 
-该跨端适配层通过条件编译与双通道设计，统一了 H5、小程序与 App 的 ECharts 渲染方式。核心优势包括：
+该跨端适配层通过条件编译与双通道设计，统一了 H5、小程序与 App 的 ECharts 渲染方式。**重大改进**后的版本在 App 端点击事件处理上采用了更加可靠的 storage 信箱模式。核心优势包括：
 
-- 清晰的职责划分：`EChartWrapper` 专注渲染适配，`DrillChartCard` 专注业务交互，`useChartDrillDown` 专注状态管理；
+- 清晰的职责划分：`EChartWrapper` 专注渲染适配，`DrillChartCard` 专注业务交互，`useChartDrillDown` 专注状态管理，`clickMailbox` 专注跨层通信；
 - 稳定的数据更新策略：以新引用 + notMerge 整体重设避免状态污染；
 - 健壮的 App 端支持：`renderjs` 直连 DOM Canvas，正确处理尺寸、dpr、事件与生命周期；
+- **重大改进**：可靠的跨层通信机制：基于 plus.storage 的 mailbox 模式确保生产包环境下事件稳定传递，同时保留 callMethod 作为开发环境兜底；
 - 可维护的性能策略：尺寸自适应、加载态同步、实例释放与重试上限；
-- **新增**：可靠的 owner 实例桥接机制，确保 App 端点击事件和下钻功能稳定可靠。
+- **新增**：点击去重机制与全局轮询器共享，提升性能和稳定性；
+- **新增**：增强的 ownerUid 传播机制和 bridge 修复机制，确保图表点击事件在所有环境下稳定可靠。
 
 在实际使用中，建议遵循以下最佳实践：
 
@@ -512,4 +579,6 @@ Drill --> State["useChartDrillDown.js"]
 - 关注容器尺寸变化并及时 resize；
 - 利用下钻缓存与防连点锁提升用户体验；
 - 在组件卸载时确保实例被正确释放；
-- **新增**：确保 App 端 owner 实例桥接正常工作，必要时检查 `fixOwnerBridge` 的执行情况。
+- **重大改进**：确保 App 端 storage 信箱模式正常工作，必要时检查 `clickMailbox` 的订阅情况和 `plus.storage` 的写入状态；
+- **新增**：监控点击去重机制，确保不会误拦截有效点击；
+- **新增**：在多图表实例场景中，确保每个实例都有唯一的 ownerUid。

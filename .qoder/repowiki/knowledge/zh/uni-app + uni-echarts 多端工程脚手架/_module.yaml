@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: ""
-title: uni-app 多端工程脚手架与实施规格
+title: uni-app + uni-echarts 多端工程脚手架
 scope:
     - .gitignore
     - index.html

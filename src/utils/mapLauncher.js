@@ -15,7 +15,7 @@ import { transformCoord } from './coordTransform.js'
  * 腾讯地图开发者 key(使用腾讯地图前必须填写)
  * 腾讯 URI 调起的 referer 要求是 lbs.qq.com 申请的开发者 key,填应用名会唤起但不定位
  */
-const TENCENT_KEY = ''
+const TENCENT_KEY = 'B4SBZ-3B463-T5Z3L-R4A4H-MAD6T-RIFYB'
 
 /** 唤起模式:查看位置 / 导航(路线规划) */
 const MODE_VIEW = 'view'

@@ -159,8 +159,12 @@ function openWebMap(location, mode) {
 	// #ifdef H5
 	window.open(url, '_blank')
 	// #endif
-	// #ifndef H5
+	// #ifdef APP-PLUS
 	plus.runtime.openURL(url)
+	// #endif
+	// #ifndef H5 || APP-PLUS
+	// 小程序既无 window.open 也无 plus,旧写法 #ifndef H5 会把 plus 带进小程序包并在运行期报错
+	uni.showToast({ title: '当前端不支持跳转外部地图', icon: 'none' })
 	// #endif
 }
 

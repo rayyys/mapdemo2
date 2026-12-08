@@ -344,7 +344,11 @@ onUnload(() => {
 
 <style lang="scss" scoped>
 .chat-page {
+	/* iOS Safari 地址栏为动态高度,100vh 取的是「工具栏收起后」的大视口,
+	   实际可视区更矮 → 吸底输入栏会被工具栏/键盘压住。
+	   dvh 跟随可视区变化(iOS 15.4+/Chrome 108+),不支持的浏览器忽略本行回退到 100vh */
 	height: 100vh;
+	height: 100dvh;
 	display: flex;
 	flex-direction: column;
 	background: #F5F7FA;

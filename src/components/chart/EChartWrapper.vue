@@ -24,6 +24,7 @@
 			:loading="loading"
 			:loading-options="{ text: '加载中...', color: '#4C6FFF', maskColor: 'rgba(255,255,255,0.7)' }"
 			custom-style="width: 100%; height: 100%;"
+			:autoresize="true"
 			@inited="handleInited"
 			@click="handleChartClick"
 		/>
@@ -93,10 +94,23 @@ const canvasId = `app-echart-${instanceUid}`
  */
 const ownerUid = String(instanceUid)
 
-/** 点击桥接:echarts click params 原样上抛 */
+/**
+ * 点击桥接:echarts click params 原样上抛
+ * 日志只能取白名单字段:原始 params 里挂着 zrender 显示树(event.target.parent 链),
+ * 对其整体 JSON.stringify 会抛 "Converting circular structure to JSON";
+ * 该异常发生在 emit 之前,等于 H5/小程序的点击下钻被静默中断(Vite 默认不删 console,
+ * 发行包同样中招)。App 端走信箱拿到的是扁平 payload,不受影响。
+ */
 function handleChartClick(params) {
 	// eslint-disable-next-line no-console
-	console.log('[EChartWrapper][logic] handleChartClick', JSON.stringify(params))
+	console.log('[EChartWrapper][logic] handleChartClick', {
+		componentType: params && params.componentType,
+		seriesType: params && params.seriesType,
+		seriesIndex: params && params.seriesIndex,
+		dataIndex: params && params.dataIndex,
+		name: params && params.name,
+		value: params && params.value
+	})
 	emit('item-click', params)
 }
 

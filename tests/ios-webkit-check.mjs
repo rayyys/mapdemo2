@@ -117,6 +117,50 @@ async function canvasBox(page) {
 	return box
 }
 
+/** 给静态地图出图分支打桩用的图片体 */
+let pngBody = null
+try {
+	pngBody = await readFile(path.join(distDir, 'static/images/map-preview-placeholder.png'))
+} catch {
+	pngBody = null
+}
+
+/**
+ * 静态地图协议字段的两条分支取证
+ * 契约:location.staticMapUrl 由后端调地图官方 WebServiceAPI 生成,markerInImage 告知
+ * 图里是否已带钉(带了就不能再叠 CSS 大头针,否则双钉)。
+ * 这里用 route 打桩而不是直连官方 API:工程里的腾讯 key 只开了 URI 调起权限,
+ * 直连必然返回 status 199 的 JSON,那样只能验到兜底分支,验不到「协议图已带钉」这一条。
+ */
+async function checkStaticMapBranch(ctx, baseUrl, mode) {
+	const page = await ctx.newPage()
+	await page.route('**apis.map.qq.com/ws/staticmap**', route => {
+		if (mode === 'json') {
+			route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: '{"status":199,"message":"此key未开启WebserviceAPI功能"}' })
+		} else {
+			route.fulfill({ status: 200, contentType: 'image/png', body: pngBody })
+		}
+	})
+	await page.goto(baseUrl, { waitUntil: 'load' })
+	await page.waitForSelector('.demo-card', { timeout: 30000 })
+	await page.locator('.demo-card').nth(3).tap() // 查看核心运营站点位置
+	await page.waitForSelector('.map-card', { timeout: 30000 })
+	await page.waitForTimeout(1800)
+	// uni-app H5 的 <image> 编译为 <uni-image>,图在内层 div 的 background-image 上
+	const info = await page.evaluate(() => {
+		const el = document.querySelector('.map-img')
+		const inner = el && (el.querySelector('div') || el)
+		return {
+			bg: inner ? getComputedStyle(inner).backgroundImage || '' : '',
+			pins: document.querySelectorAll('.marker-wrap').length,
+			tags: document.querySelectorAll('.site-tag').length
+		}
+	})
+	await page.screenshot({ path: path.join(shotDir, `iphone-05-map-${mode === 'json' ? 'fallback' : 'protocol'}.png`) })
+	await page.close()
+	return info
+}
+
 async function runMobile(browser, baseUrl, tag) {
 	const ctx = await browser.newContext({
 		viewport: { width: 390, height: 844 },
@@ -299,17 +343,23 @@ async function runMobile(browser, baseUrl, tag) {
 		await page2.waitForSelector('.demo-card', { timeout: 30000 })
 		await page2.locator('.demo-card').nth(4).tap() // 导航到核心运营站点
 		await page2.waitForSelector('.act-btn-primary', { timeout: 30000 })
-		// uni-app 的 <image> 在 H5 编译成 <uni-image>(背景图),naturalWidth 恒为 undefined,
-		// 所以宽度要看元素本身、字节数看 performance resource 条目
+		// 未打桩时 staticMapUrl 会真走网络,失败后才切到兜底图;不等加载完成就读会拿到 background:none
+		await page2.waitForFunction(() => {
+			const el = document.querySelector('.map-img')
+			const inner = el && (el.querySelector('div') || el)
+			return !inner || (getComputedStyle(inner).backgroundImage || '') !== 'none'
+		}, null, { timeout: 8000 }).catch(() => {})
+		// uni-app 的 <image> 在 H5 编译成 <uni-image>,图在内层 div 的 background-image 上,
+		// naturalWidth 恒为 undefined;字节数只能看 performance resource 条目
 		const img = await page2.evaluate(() => {
-			const i = document.querySelector('.map-img')
-			if (!i) return null
-			const inner = i.querySelector('img')
-			const r = performance.getEntriesByType('resource').find(x => /map-preview|placeholder|static\/images/i.test(x.name))
+			const el = document.querySelector('.map-img')
+			if (!el) return null
+			const inner = el.querySelector('div') || el
+			const bg = getComputedStyle(inner).backgroundImage || ''
+			const r = performance.getEntriesByType('resource').find(x => /staticmap|map-preview|static\/images/i.test(x.name))
 			return {
-				nodeName: i.tagName.toLowerCase(),
-				elementWidth: Math.round(i.getBoundingClientRect().width),
-				naturalWidth: inner ? inner.naturalWidth : (i.tagName.toLowerCase() === 'img' ? i.naturalWidth : null),
+				source: /staticmap/.test(bg) ? '协议 staticMapUrl' : (/map-preview/.test(bg) ? '本地兜底位图' : (bg.slice(0, 40) || '(无背景图)')),
+				elementWidth: Math.round(el.getBoundingClientRect().width),
 				bytes: r ? r.transferSize || Math.round(r.encodedBodySize || 0) : null,
 				durationMs: r ? Math.round(r.duration) : null
 			}
@@ -319,11 +369,28 @@ async function runMobile(browser, baseUrl, tag) {
 		const opened = await page2.evaluate(() => window.__opened || [])
 		mapInfo = { img, opened }
 		check('H5 点「去导航」降级为高德网页 URL(不跳本机 App)', opened.some(u => /amap\.com/.test(u)), opened.join(' | ') || '(未捕获到 window.open)')
-		note('底图资源', img ? `${img.nodeName} 元素宽 ${img.elementWidth}px, 位图 ${img.naturalWidth}px, 传输 ${img.bytes} bytes / ${img.durationMs}ms` : '未找到 .map-img')
+		note('底图来源与开销', img ? `${img.source}, 元素宽 ${img.elementWidth}px, 传输 ${img.bytes == null ? 'n/a' : img.bytes + ' bytes'} / ${img.durationMs == null ? 'n/a' : img.durationMs + 'ms'}` : '未找到 .map-img')
 		await page2.screenshot({ path: path.join(shotDir, `${tag}-04-map.png`) })
 		await page2.close()
 	} catch (e) {
 		note('地图降级检查', `跳过: ${String(e).slice(0, 120)}`)
+	}
+
+	// ---------- 6. 静态地图协议字段的两条分支 ----------
+	if (pngBody) {
+		try {
+			step(`${tag}: 静态地图协议分支检查`)
+			const got = await checkStaticMapBranch(ctx, baseUrl, 'image')
+			check('协议 staticMapUrl 生效(不再用本地位图)', /staticmap/.test(got.bg), got.bg.slice(0, 90) || '(无背景图)')
+			check('图内已带 marker 时不叠加 CSS 大头针', got.pins === 0, `marker-wrap=${got.pins}, site-tag=${got.tags}`)
+			const fb = await checkStaticMapBranch(ctx, baseUrl, 'json')
+			check('出图失败自动回退本地兜底底图', /map-preview-placeholder/.test(fb.bg), fb.bg.slice(0, 90) || '(无背景图)')
+			check('回退兜底时必须重新叠上大头针', fb.pins === 1, `marker-wrap=${fb.pins}`)
+		} catch (e) {
+			note('静态地图分支检查', `跳过: ${String(e).slice(0, 120)}`)
+		}
+	} else {
+		note('静态地图分支检查', '跳过:未读到兜底位图,无法打桩')
 	}
 
 	report.errors = errors.slice(0, 6)

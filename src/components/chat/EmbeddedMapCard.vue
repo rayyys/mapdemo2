@@ -2,6 +2,7 @@
   回答框内嵌静态地图预览卡片
   - 禁止使用原生 <map>:完全由 view + image 构建,规避层级穿透、手势冲突与滚动卡顿
   - 上半区:静态地图预览(16:9),staticMapUrl 为空或加载失败时回退本地路网底图 + CSS 定位大头针
+    (后端下发的图已自带 marker 时由 markerInImage 告知,不再叠加 CSS 大头针)
   - 下半区:站点名称 / 地址 + 两个操作按钮(查看位置 / 去导航)
   - 两个按钮各自唤起外部地图:查看位置走各家标注点页,去导航走各家路线规划页(停在选择路线页)
 -->
@@ -13,10 +14,11 @@
 				class="map-img"
 				:src="mapSrc"
 				mode="aspectFill"
+				@load="onImgLoad"
 				@error="onImgError"
 			/>
-			<!-- 定位大头针 Marker -->
-			<view class="marker-wrap">
+			<!-- 定位大头针 Marker:仅在本地图兜底或后端未把钉画进图里时叠加 -->
+			<view v-if="showOverlayMarker" class="marker-wrap">
 				<view class="marker-pin">
 					<view class="marker-dot"></view>
 				</view>
@@ -61,6 +63,13 @@ const LOCAL_FALLBACK = '/static/images/map-preview-placeholder.png'
 /** 图片加载失败标记 */
 const imgFailed = ref(false)
 
+/**
+ * 协议图(staticMapUrl)是否真的加载成功
+ * 必须区分「有 URL」与「拿到了图」:staticMapUrl 指向后端出图接口时,
+ * key 权限不足会返回 JSON 而非图片,此时走 @error 兜底。
+ */
+const protocolImgReady = ref(false)
+
 /** 优先协议中的 staticMapUrl,为空或加载失败时回退本地底图 */
 const mapSrc = computed(() => {
 	if (!imgFailed.value && props.location.staticMapUrl) {
@@ -69,8 +78,22 @@ const mapSrc = computed(() => {
 	return LOCAL_FALLBACK
 })
 
+/**
+ * 是否叠加 CSS 大头针
+ * 回退到本地占位图时必须叠加(否则完全看不到定位点),
+ * 所以判据是「协议图已加载成功」而非「协议图 URL 非空」——
+ * 只看 URL 会在出图失败时留下一张没有任何标记的空白底图。
+ * 站点名悬浮标签不受此开关影响:它属于卡片排版,不是地图数据。
+ */
+const showOverlayMarker = computed(() => !protocolImgReady.value || !props.location.markerInImage)
+
+function onImgLoad() {
+	protocolImgReady.value = !imgFailed.value
+}
+
 function onImgError() {
 	imgFailed.value = true
+	protocolImgReady.value = false
 }
 
 /** 按钮点击:mode = 'view' 查看位置(各家标注点) / 'navi' 导航(各家路线规划页) */

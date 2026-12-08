@@ -2,9 +2,11 @@
  * 本地 Mock 数据源
  * 严格遵循规格文档第 4 节的前后端消息流 JSON 契约:
  * - chart block: 大类汇总/多级明细/多折线趋势
- * - location block: 站点坐标(GCJ-02)
+ * - location block: 站点坐标(GCJ-02)与后端下发的静态地图 URL
  * 所有 Mock 数据与未来真实后端共用同一套协议结构。
  */
+import { buildStaticMapUrl } from '../utils/staticMapUrl.js'
+import { TENCENT_KEY } from '../utils/mapLauncher.js'
 
 /** 历史订单大类汇总(第 0 层),类目 A/B 支持下钻 */
 export const orderSummaryChart = {
@@ -434,16 +436,27 @@ export const regionMarkdown = [
 	'华东、华南、华北 支持点击柱体**逐级下钻**(大区 → 城市 → 渠道);西南、东北 为叶子节点,仅展示数值。'
 ].join('\n')
 
-/** 站点信息(静态地图卡片数据,coordType: GCJ-02) */
-export const siteList = [
+/**
+ * 静态地图出图参数
+ * 正式链路:后端 Agent 拿站点坐标调地图官方 WebServiceAPI 出图,把 URL 填进
+ * location block 的 staticMapUrl,前端不持有 key、不参与出图。
+ * Mock 复用同一套 URL 规则,目的是让「协议带图」与「协议无图走本地兜底」两条分支
+ * 在 Demo 里都真能跑到,而不是永远只显示占位位图。
+ * 已知现状:TENCENT_KEY 只开了 URI 调起权限,请求静态图会返回 status 199(JSON 而非图片),
+ * 于是 <image> 触发 @error 自动回退本地兜底底图;在 lbs.qq.com 开通 WebServiceAPI
+ * 权限后,此处无需改动即可直接出真图。
+ */
+const STATIC_MAP_OPT = { provider: 'tencent', key: TENCENT_KEY, zoom: 14, width: 600, height: 300, scale: 2 }
+
+/** 站点原始信息(不含出图结果,coordType: GCJ-02) */
+const SITES = [
 	{
 		siteId: 'site_001',
 		name: '核心运营站点 A',
 		address: '示例市示例区示例路 100 号',
 		lat: 31.230416,
 		lng: 121.473701,
-		coordType: 'GCJ-02',
-		staticMapUrl: ''
+		coordType: 'GCJ-02'
 	},
 	{
 		siteId: 'site_002',
@@ -451,10 +464,20 @@ export const siteList = [
 		address: '示例市示例区滨江大道 88 号',
 		lat: 31.239706,
 		lng: 121.499809,
-		coordType: 'GCJ-02',
-		staticMapUrl: ''
+		coordType: 'GCJ-02'
 	}
 ]
+
+/**
+ * 站点信息(静态地图卡片数据)
+ * markerInImage 必须与 URL 里的 markers 参数同步:URL 要求官方把钉画进图里,
+ * 卡片就不应再叠一层 CSS 大头针,否则出现双钉;若某天改为前端叠加,
+ * 同时去掉 URL 的 markers 并把此处置为 false。
+ */
+export const siteList = SITES.map(site => {
+	const staticMapUrl = buildStaticMapUrl(site, STATIC_MAP_OPT)
+	return { ...site, staticMapUrl, markerInImage: !!staticMapUrl }
+})
 
 /** 订单汇总场景的 Markdown 摘要文本 */
 export const summaryMarkdown = [

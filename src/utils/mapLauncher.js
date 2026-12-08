@@ -14,8 +14,10 @@ import { transformCoord } from './coordTransform.js'
 /**
  * 腾讯地图开发者 key(使用腾讯地图前必须填写)
  * 腾讯 URI 调起的 referer 要求是 lbs.qq.com 申请的开发者 key,填应用名会唤起但不定位
+ * 导出原因:静态地图 Mock 也复用同一个 key,避免同一凭据在多个文件里各写一份
+ * 注意:该 key 目前只开了 URI 调起权限,调 WebServiceAPI 静态图会返回 status 199
  */
-const TENCENT_KEY = 'B4SBZ-3B463-T5Z3L-R4A4H-MAD6T-RIFYB'
+export const TENCENT_KEY = 'B4SBZ-3B463-T5Z3L-R4A4H-MAD6T-RIFYB'
 
 /** 唤起模式:查看位置 / 导航(路线规划) */
 const MODE_VIEW = 'view'

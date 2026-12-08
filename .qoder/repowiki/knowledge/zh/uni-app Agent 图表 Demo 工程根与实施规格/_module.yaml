@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: ""
-title: uni-app 多端工程根目录与构建配置
+title: uni-app Agent 图表 Demo 工程根与实施规格
 scope:
     - .gitignore
     - index.html

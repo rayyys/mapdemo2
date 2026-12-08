@@ -12,10 +12,10 @@
 
 ## 更新摘要
 **变更内容**   
-- **重大性能优化**：clickMailbox轮询间隔从150ms优化到70ms，显著提升点击响应速度
-- **新增计数信箱机制**：通过序列计数器减少同步存储IPC调用，活跃窗口3实例×70ms轮询从~43次/秒降到~14次/秒
-- **确保数据同步性**：EChartWrapper在更新序列计数器前先写入payload数据，避免"变了但没有数据"的竞态问题
-- 保持原有的双通道事件传递机制和ownerUid传播机制
+- **H5/小程序自动 resize 启用**：`UniEcharts` 组件新增 `:autoresize="true"`，容器尺寸变化时自动触发图表自适应；
+- **点击日志 JSON 序列化错误修复**：`handleChartClick` 不再对完整 params 执行 `JSON.stringify`，改为白名单字段对象打印，避免 zrender 显示树循环引用导致的异常中断点击下钻；
+- **App 端实例复用与触摸交互优化**：renderjs 侧点击事件处理保持 plus.storage 主通道 + callMethod 备用通道双通道机制，计数信箱顺序写入保障数据同步性；
+- **性能增强保持不变**：轮询间隔 70ms、计数信箱 IPC 优化、全局轮询器共享等策略继续生效。
 
 ## 目录
 
@@ -36,9 +36,9 @@
 - 在 H5 与小程序端，通过 `uni-echarts` 组件桥接统一渲染；
 - 在 App 端，使用 `renderjs` 视图层直连真实 DOM Canvas，规避逻辑层 Canvas 上下文"指令缓冲"导致的空白问题；
 - 以"替换 option 引用 + notMerge 整体重设"的方式驱动数据更新；
-- **重大性能优化**：将点击事件从视图层回调到逻辑层，采用基于 plus.storage 的 mailbox 模式，确保生产包环境下事件稳定传递；
+- 将点击事件从视图层回调到逻辑层，采用基于 plus.storage 的 mailbox 模式，确保生产包环境下事件稳定传递；
 - 提供尺寸自适应、加载态同步、实例生命周期管理与内存泄漏防护策略；
-- **性能增强**：优化的轮询间隔(70ms)和计数信箱机制，显著减少同步存储IPC调用开销。
+- 优化的轮询间隔(70ms)和计数信箱机制，显著减少同步存储IPC调用开销。
 
 该适配层位于图表卡片容器之下，向上暴露统一的 `option`、`height`、`loading` 与 `item-click` 契约，向下屏蔽三端差异。
 
@@ -54,7 +54,7 @@
 - `EChartWrapper.vue`：跨端渲染适配层，负责 H5/小程序与 App 双通道选择、实例初始化、尺寸同步、事件桥接及 owner 实例修复；
 - `DrillChartCard.vue`：带下钻能力的图表卡片容器，负责构建 `option`、处理点击、管理摘要栏与面包屑；
 - `useChartDrillDown.js`：下钻状态机，维护层级栈、缓存、防连点锁与选中项；
-- `clickMailbox.js`：**性能优化** App 端视图层到逻辑层的点击信箱工具函数，基于 plus.storage 实现可靠通信，包含计数信箱机制；
+- `clickMailbox.js`：App 端视图层到逻辑层的点击信箱工具函数，基于 plus.storage 实现可靠通信，包含计数信箱机制；
 - `vite.config.js`：注册 `UniEcharts` 插件并排除 `uni-echarts` 预构建依赖；
 - `package.json`：声明 `echarts` 与 `uni-echarts` 依赖及多端构建脚本。
 
@@ -94,7 +94,7 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 
 `EChartWrapper` 是跨端适配的核心。它根据是否处于 App 环境，分别渲染：
 
-- H5/小程序：使用 `UniEcharts` 组件，传入 `option`、`update-options`、`support-hover`、`loading`、`loading-options`、`custom-style`，并在 `inited` 后重新应用一次 `option`，防止初始化竞态；
+- H5/小程序：使用 `UniEcharts` 组件，传入 `option`、`update-options`、`support-hover`、`loading`、`loading-options`、`custom-style`、`:autoresize="true"`，并在 `inited` 后重新应用一次 `option`，防止初始化竞态；
 - App：渲染一个宿主 `view`，通过 `canvas-id-bridge`、`option`、`loading-flag` 与 `change:*` 桥接到 `renderModule`，由 `renderjs` 创建真实 DOM Canvas 并直接调用 `echarts.init`。
 
 **性能优化**：新增了基于 storage 的 mailbox 事件传递机制，通过 `data-owner-uid` 属性传递组件 UID，并使用 `fixOwnerBridge` 方法修复 `$ownerInstance` 引用问题作为开发环境兜底。主通道使用 `plus.storage` 信箱进行事件传递，确保生产包环境下事件稳定可靠。**关键改进**：在更新序列计数器前先写入payload数据，确保数据同步性。
@@ -197,7 +197,7 @@ EChartWrapper --> OwnerBridge : "owner 实例修复"
 
 ### ClickMailbox：App端点击信箱工具
 
-**性能优化** `clickMailbox.js` 提供了 App 端视图层到逻辑层的可靠通信机制：
+`clickMailbox.js` 提供了 App 端视图层到逻辑层的可靠通信机制：
 
 - 基于 `plus.storage` 实现跨层消息传递；
 - 提供 `subscribeClickMailbox` 和 `unsubscribeClickMailbox` 方法进行订阅管理；
@@ -224,7 +224,7 @@ participant Storage as "plus.storage"
 participant Engine as "echarts"
 Parent->>Wrapper : "传入 option / height / loading"
 alt "H5/小程序"
-Wrapper->>Bridge : "绑定 option / update-options / loading"
+Wrapper->>Bridge : "绑定 option / update-options / loading / autoresize"
 Bridge-->>Wrapper : "inited"
 Wrapper->>Bridge : "setOption(option, notMerge)"
 Bridge->>Engine : "渲染图表"
@@ -261,7 +261,7 @@ end
 
 模板中使用 `#ifndef APP-PLUS` 与 `#ifdef APP-PLUS` 进行条件编译：
 
-- H5/小程序：渲染 `UniEcharts`，并通过 `provideEcharts(echarts)` 显式注入 echarts 实例；
+- H5/小程序：渲染 `UniEcharts`，并通过 `provideEcharts(echarts)` 显式注入 echarts 实例，同时启用 `:autoresize="true"` 自动尺寸适应；
 - App：渲染宿主 `view`，通过 `change:*` 桥接 `canvasId`、`option`、`loading` 到 `renderjs`，同时传递 `data-owner-uid` 用于 owner 实例修复。
 
 这种设计使同一份组件在三端共享相同 API，同时隐藏底层差异。
@@ -460,7 +460,7 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 
 ### 尺寸自适应
 
-- H5/小程序：通过 `custom-style="width: 100%; height: 100%;"` 与容器高度属性控制；
+- H5/小程序：通过 `custom-style="width: 100%; height: 100%;"` 与容器高度属性控制，**新增 `:autoresize="true"` 自动响应容器尺寸变化**；
 - App：`syncSize` 读取宿主 `clientWidth/clientHeight`，仅在尺寸变化时调用 `resize`，避免重复渲染；
 - 初始化前检查宽高有效性，小于阈值则延迟重试，防止以 0 尺寸 init 导致空白图。
 
@@ -480,7 +480,7 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 **章节来源**
 - [EChartWrapper.vue:102-105](file://src/components/chart/EChartWrapper.vue#L102-L105)
 - [EChartWrapper.vue:128-133](file://src/components/chart/EChartWrapper.vue#L128-L133)
-- [EChartWrapper.vue:263-267](file://src/components/chart/EChartWrapper.vue#L263-L267)
+- [EChartWrapper.vue:263-267](file://src/components/chart/EChartWrapper.vue#L263-267)
 - [clickMailbox.js:100-107](file://src/utils/clickMailbox.js#L100-L107)
 
 ### 渲染性能调优
@@ -502,7 +502,7 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 
 ### 计数信箱机制
 
-**新增性能优化**：`clickMailbox.js` 引入了计数信箱机制来大幅减少同步存储IPC调用：
+`clickMailbox.js` 引入了计数信箱机制来大幅减少同步存储IPC调用：
 
 - **轮询间隔优化**：从150ms降低到70ms，显著提升点击响应速度；
 - **计数信箱**：通过 `uni-echart-click-seq` key 作为序列计数器，renderjs 写完点击载荷后同步自增此 key；
@@ -585,6 +585,15 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - [EChartWrapper.vue:293-299](file://src/components/chart/EChartWrapper.vue#L293-L299)
 - [clickMailbox.js:1-12](file://src/utils/clickMailbox.js#L1-L12)
 
+### 点击日志 JSON 序列化错误
+
+**问题现象**：H5/小程序端点击事件触发时，`handleChartClick` 方法会对完整的 params 对象执行 `JSON.stringify`，但由于 params 中包含 zrender 显示树（event.target.parent 链），会产生循环引用，抛出 "Converting circular structure to JSON" 异常，导致点击下钻被静默中断。
+
+**解决方案**：`handleChartClick` 方法已修改为只提取白名单字段（componentType、seriesType、seriesIndex、dataIndex、name、value）构造扁平对象进行日志输出，避免对完整 params 进行序列化。App 端走信箱拿到的是扁平 payload，不受此影响。
+
+**章节来源**
+- [EChartWrapper.vue:97-115](file://src/components/chart/EChartWrapper.vue#L97-L115)
+
 ## 结论
 
 该跨端适配层通过条件编译与双通道设计，统一了 H5、小程序与 App 的 ECharts 渲染方式。**性能优化**后的版本在 App 端点击事件处理上采用了更加可靠的 storage 信箱模式，并通过计数信箱机制显著提升了性能。核心优势包括：
@@ -597,7 +606,8 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - **数据同步保障**：在更新序列计数器前先写入payload数据，确保不会出现"变了但没有数据"的竞态问题；
 - 可维护的性能策略：尺寸自适应、加载态同步、实例释放与重试上限；
 - **新增**：点击去重机制与全局轮询器共享，提升性能和稳定性；
-- **新增**：增强的 ownerUid 传播机制和 bridge 修复机制，确保图表点击事件在所有环境下稳定可靠。
+- **新增**：增强的 ownerUid 传播机制和 bridge 修复机制，确保图表点击事件在所有环境下稳定可靠；
+- **最新优化**：H5/小程序端启用自动 resize 功能，点击日志 JSON 序列化错误修复，进一步提升用户体验和稳定性。
 
 在实际使用中，建议遵循以下最佳实践：
 
@@ -609,4 +619,5 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - **性能优化**：确保 App 端 storage 信箱模式正常工作，必要时检查 `clickMailbox` 的订阅情况和 `plus.storage` 的写入状态；
 - **新增**：监控点击去重机制，确保不会误拦截有效点击；
 - **新增**：在多图表实例场景中，确保每个实例都有唯一的 ownerUid；
-- **性能监控**：关注计数信箱机制的工作状态，确保 `uni-echart-click-seq` 正确更新以提升性能。
+- **性能监控**：关注计数信箱机制的工作状态，确保 `uni-echart-click-seq` 正确更新以提升性能；
+- **最新优化**：H5/小程序端自动 resize 功能已启用，无需手动处理尺寸变化；点击日志输出已优化，避免 JSON 序列化异常。

@@ -2,6 +2,8 @@
   回答框内嵌静态地图预览卡片
   - 禁止使用原生 <map>:完全由 view + image 构建,规避层级穿透、手势冲突与滚动卡顿
   - 上半区:静态地图预览(16:9),优先用协议中的 staticMapUrl;为空或加载失败时回退本地底图
+    上半区整块为单一点击热区,点击走「查看位置」(与下方按钮同一条 openExternalMap 链路);
+    「怎么走」仍由下半区显式按钮区分,所以两者不矛盾
   - 定位大头针只在本地图里没有钉时叠加:后端出图带 marker 由 markerInImage 告知,
     本地兜底图本身就是官方静态地图的真实出图样例(中心自带红色大头针),所以两条路径都不需要 CSS 针
   - 下半区:站点名称 / 地址 + 两个操作按钮(查看位置 / 去导航)
@@ -9,8 +11,12 @@
 -->
 <template>
 	<view class="map-card">
-		<!-- 地图预览区 -->
-		<view class="map-preview">
+		<!-- 地图预览区:整块为单一点击热区,点击走「查看位置」 -->
+		<view
+			class="map-preview"
+			hover-class="map-preview-active"
+			@click="handleOpen('view')"
+		>
 			<image
 				class="map-img"
 				:src="mapSrc"
@@ -116,6 +122,12 @@ function handleOpen(mode) {
 	height: 0;
 	padding-bottom: 56.25%;
 	overflow: hidden;
+	cursor: pointer;
+}
+
+/* 热区按压反馈:hover-class 在 uni-app 各端均由运行时加类 */
+.map-preview-active {
+	opacity: 0.82;
 }
 
 .map-img {

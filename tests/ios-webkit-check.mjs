@@ -365,11 +365,17 @@ async function runMobile(browser, baseUrl, tag) {
 				durationMs: r ? Math.round(r.duration) : null
 			}
 		})
+		// 上半区整块是热区:直接点地图本身应走「查看位置」(uri.amap.com/marker)
+		await page2.locator('.map-preview').tap()
+		await page2.waitForTimeout(600)
+		const afterMapTap = await page2.evaluate(() => window.__opened || [])
+		check('点地图预览区即唤起「查看位置」(上半区为单一热区)', afterMapTap.some(u => /uri\.amap\.com\/marker/.test(u)), afterMapTap.join(' | ') || '(未捕获到 window.open)')
+
 		await page2.locator('.act-btn-primary').tap()
 		await page2.waitForTimeout(800)
 		const opened = await page2.evaluate(() => window.__opened || [])
 		mapInfo = { img, opened }
-		check('H5 点「去导航」降级为高德网页 URL(不跳本机 App)', opened.some(u => /amap\.com/.test(u)), opened.join(' | ') || '(未捕获到 window.open)')
+		check('H5 点「去导航」降级为高德网页 URL(不跳本机 App)', opened.some(u => /uri\.amap\.com\/navigation/.test(u)), opened.join(' | ') || '(未捕获到 window.open)')
 		note('底图来源与开销', img ? `${img.source}, 元素宽 ${img.elementWidth}px, 传输 ${img.bytes == null ? 'n/a' : img.bytes + ' bytes'} / ${img.durationMs == null ? 'n/a' : img.durationMs + 'ms'}` : '未找到 .map-img')
 		await page2.screenshot({ path: path.join(shotDir, `${tag}-04-map.png`) })
 		await page2.close()

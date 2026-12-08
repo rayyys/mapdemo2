@@ -194,7 +194,7 @@ src/
    * **视觉结构**：
      * **上半区（地图预览区，固定宽高比约 `16:9`）**：优先加载协议中的 `staticMapUrl`（由后端 Agent 调用高德/腾讯静态地图 API 按经纬度实时出图）；若 `staticMapUrl` 为空或加载失败（含离线 Demo 阶段），自动回退展示本地底图样例 `static/images/map-preview-sample-v2.png`。定位大头针只在当前底图里没有钉时叠加（后端图用 `markerInImage` 声明，本地样例图自带官方针），站点名称悬浮标签始终展示。
      * **下半区（站点信息与引导栏）**：左侧展示站点名称与详细地址（超长省略），右侧展示醒目的“去导航”图标与箭头提示。
-   * **交互热区**：**整个卡片作为单一点击热区**，点击后直接调用 `mapLauncher.openExternalMap(location)` 唤起外部地图 App，并附带轻微点击按压反馈。
+   * **交互热区**：**上半区地图预览区整块为单一点击热区**，点击等价于「查看位置」（`mapLauncher.openExternalMap(location, 'view')`），并附 `hover-class` 按压反馈；下半区「查看位置」/「去导航」两个按钮保留，用于区分两种唤起模式。
 2. **坐标系转换（`utils/coordTransform.js`）**：
    * 实现标准 `WGS-84 ↔ GCJ-02 ↔ BD-09` 转换函数。
    * 唤起高德地图、腾讯地图及 Apple Maps 前统一转为 `GCJ-02`；唤起百度地图前统一转为 `BD-09`。

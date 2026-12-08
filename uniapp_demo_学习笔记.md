@@ -164,6 +164,7 @@ src/
 │   ├── markdownParser.js   Markdown↔blocks 的协议互转
 │   ├── clickMailbox.js     App 端图表点击的「信箱」(见第 6 节)
 │   ├── mapLauncher.js      唤起外部地图导航
+│   ├── staticMapUrl.js     静态地图那张图的 URL 怎么拼(见第 7 节)
 │   └── coordTransform.js   坐标系转换
 ├── static/        【杂物间】静态资源(图片等)
 ├── App.vue        应用入口壳(基本只打印个日志)
@@ -253,16 +254,17 @@ const [res] = await Promise.all([
 - `USE_MOCK = true`(现在):走本地假数据。
 - `USE_MOCK = false`:改成真的 `uni.request` 去请求后端 `/api/agent/chat`。**注意两条分支最后都会调用同一个 `normalizeBlocks`**,所以下游代码完全不用管数据是真是假——这就是「一键切真后端」的设计。
 
-假数据分支的核心是 `routeIntent(text)`:**用一堆正则表达式,按你话里的关键词「挑剧本」**。
+假数据分支的核心是 `routeIntent(text)`:**先把句子转小写存进 `t`,再用一堆正则表达式,按你话里的关键词「挑剧本」**。
 
 ```js
-if (/大区|区域|省份|华东|华南|华北/.test(t)) { ... 返回大区那张图的数据 ... }
-if (/趋势|折线|曲线|渠道|变化|环比/.test(t)) { ... 返回趋势折线图 ... }
-if (/地图|位置|站点|导航|在哪/.test(t))     { ... 返回站点/地图卡 ... }
-if (/订单|汇总|柱状|大类/.test(t))          { ... 返回订单大类柱状图 ... }
+if (/站点\s*b/.test(t))                          { ... 站点 B 特指,单独一张地图卡 ... }
+if (/地图|位置|站点|导航|在哪|坐标|路线/.test(t))   { ... 返回站点/地图卡 ... }
+if (/趋势|折线|曲线|渠道|变化|环比/.test(t))        { ... 返回趋势折线图 ... }
+if (/大区|区域|省份|华东|华南|华北/.test(t))        { ... 返回大区那张图的数据 ... }
+if (/订单|汇总|柱状|大类|占比|分布|统计/.test(t))    { ... 返回订单大类柱状图 ... }
 ```
 
-> 顺序有讲究:「大区」判断必须排在「订单」前面,因为大区那句里也有「订单/分布」之类的词,晚了会被后面的分支抢走。
+> 顺序有讲究,原则是**先专后泛**,这里有两处:① 「站点 B」必须排在「地图」前面,否则它会被子串「站点」抢走,回一张普通站点卡;② 「大区」必须排在「订单」前面,因为大区那句里也有「订单/分布」之类的词,晚了会被后面的分支吞掉。(上面是简化版,完整正则与逐条注释见源码 `agentService.js` 的 `routeIntent`)
 
 挑中剧本后,它从 `src/mock/demoData.js` 里取出对应那份数据(比如 `regionSummaryChart` 这个柱状图对象 + `regionMarkdown` 这段说明文字),组装成一个 `blocks` 数组返回。
 
@@ -373,9 +375,34 @@ pruneActiveCharts()        // 维护"活跃图表窗口"(下一步讲)
 </template>
 ```
 
-**这就是整个渲染层的骨架:一个 `v-for` + 一个 `v-if` 按类型分发。** 子组件报上来的事件(`@ask`、`@select`、`@activate`、`@stop`)再通过 `emit` 一层层冒泡回页面处理。
+**这就是整个渲染层的骨架:一个 `v-for` + 一个 `v-if` 按类型分发。** 子组件报上来的事件会在 `MessageItem` 里**改个名字**再往上冒泡给页面:页面监听的是 `@chip-select`(源自 ActionChips 的 `@select`)、`@chart-ask` / `@chart-activate`(源自 DrillChartCard 的 `@ask` / `@activate`)、`@stop`(思考态那个「停止思考」按钮,由 `MessageItem` 自己 emit)。改名是为了让页面一眼看出事件出自哪类组件,不至于 `@select`、`@ask` 撞名。
 
 至此,一次「问 → 答 → 逐字显示 → 图表登场」的完整链路就走完了。**这就是本 Demo 的数据流转主线。**
+
+### 步骤 12(收尾):顶部「< 首页」——不是页面跳转,是就地复位
+
+页面左上角那个「< 首页」按钮很容易被新手当成「返回上一页」,但这个项目**只注册了一个页面**(`pages.json` 里只有 `pages/chat/index`),首页就是对话页本身。所以这个按钮的真实语义是:**清空当前会话,把页面恢复到刚打开时的欢迎态。**
+
+它踩过一个坑,值得记下来。最早的写法是 `uni.reLaunch({ url: '/pages/chat/index' })`,结果在 H5 上点了**没有任何反应**。原因不在事件没绑上,而在 uni-app H5 的跳转 API 依赖 vue-router,而**单页工程根本不会创建 router**(`getApp().$router` 是 `undefined`),于是内部执行 `router.replace(...)` 直接抛 TypeError,Promise 静默 reject。开发模式下控制台会先打一句警告:「当前项目为单页面工程,不能执行页面跳转 api」——**这句警告就是这类 bug 的唯一线索**。
+
+现在 `onBackHome()` 做的是三步**就地复位**,完全不碰路由:
+
+```js
+// 1) 收口在途的流式:停掉打字机,把还没打完的助手消息标成 stopped
+stopTyping()
+messages.value.forEach(m => { /* thinking / streaming → status = 'stopped' */ })
+// 2) 会话序号 +1:旧请求回来发现自己序号不对,就直接丢弃,不再改页面状态
+sessionSeq += 1
+// 3) 清空消息 → v-for 自动卸载所有图表卡片(顺带退订点击信箱、dispose 图表)
+messages.value = []
+inputText.value = ''
+sending.value = false
+```
+
+两个要带走的结论:
+
+- **单页 uni-app 工程里,页面跳转类 API(`reLaunch` / `redirectTo` / `navigateTo` / `switchTab`)一律不可用**,点了必报错。要「回首页」就复位状态,而不是跳路由。
+- 第 2 步的 `sessionSeq` 不是多余的:你在等回答时点了返回首页,而回答可能几百毫秒后才回来。没有这道锁,旧响应会反过来把新会话的发送锁置 true、把已经清掉的消息又追加回去。
 
 ---
 
@@ -605,7 +632,20 @@ Demo 里的 `location` block 会渲染成一张内嵌地图卡片(`EmbeddedMapCa
 
 如果你手里是 GCJ-02 坐标,直接丢给百度(它要 BD-09),位置会偏几百米。所以 `coordTransform.js` 提供了一套换算,`MAP_APPS` 里每个地图都标了自己的 `coordType`,唤起前统一 `transformCoord(...)` 转成目标地图要的坐标系。**每个 app 项必须带 `coordType`,漏了就会静默偏移、还不报错。**
 
-> 还有一个真实踩坑:腾讯地图的 URI 里那个 `referer` 参数,**必须是去腾讯 lbs 官网申请的开发者 key**,填应用名会「跳转成功但地图不定位、日志零报错」。项目里 `TENCENT_KEY` 已填了真实 key(交接文档也提醒:这是明文密钥,公开前需迁移+轮换)。
+> 还有一个真实踩坑:腾讯地图的 URI 里那个 `referer` 参数,**必须是去腾讯 lbs 官网申请的开发者 key**,填应用名会「跳转成功但地图不定位、日志零报错」。项目里 `TENCENT_KEY` 已填了真实 key(交接文档也提醒:这是明文密钥,公开前需迁移+轮换)。下面 7.4 里还会多出一枚 `AMAP_KEY`,同样是明文,同样要一并迁移轮换。
+
+### 7.4 那张静态底图的 URL 是怎么来的(`staticMapUrl.js`)
+
+正式环境里这张图**不该由前端生成**:后端 Agent 调地图官方的 WebServiceAPI 出图,把 URL 塞进 `location` block 的 `staticMapUrl`,前端只管显示、不持有 key。
+
+那 `staticMapUrl.js` 为什么还在?它只是 **Mock 阶段的替身**:为了让「协议里带图」和「协议里没图、走本地兜底」两条分支在 Demo 里都能真跑到,`demoData.js` 用它现拼了一张高德静态图(`provider: 'amap'`,参数 `zoom:14, size:600*300, scale:2`)。选高德而不是腾讯是两个实测数字撑起来的:同参数下图体积只有腾讯的 1/5.2(224KB vs 1.17MB),而腾讯那个 key 的**静态图日配额只有 1 次**,第二次起就只回 JSON 了(仍是 HTTP 200,只有 `<image>` 的 `@error` 能发现)→ 正好顺带验证了兜底分支。
+
+拼 URL 有两个坑(都踩过):
+
+- 高德的 `location` 是 **`lng,lat`**(经度在前),跟腾讯的 `lat,lng` 正好相反,写反了纬度超出 ±90 就直接不出图,没超出也只是给你一块完全不相干的区域;
+- 高德的 `markers` 里那个**冒号不能省**:要写成 `mid,,:121.47,31.23`,`mid,,121.47,31.23` 会被直接拒掉。
+
+另外,`buildStaticMapUrl` 在 key 为空、provider 不认识、或坐标缺失时**返回空串而不是抛错**——卡片看到空串就自动走本地兜底图。
 
 ---
 
@@ -664,7 +704,7 @@ npm run dev:h5       # 先在电脑浏览器跑起来调试(最简单,不用装�
 2. `src/mock/demoData.js` —— 看数据长什么样,一个 chart block 有哪些字段(这是理解协议的最好入口)。
 3. `src/services/agentService.js` 的 `routeIntent` —— 看「一句话怎么被路由到一份数据」。
 4. `src/utils/markdownParser.js` 的 `normalizeBlocks` —— 看「两种格式怎么归一」。
-5. `src/pages/chat/index.vue` 的 `sendMessage` —— 对照第 4 节的 11 个步骤,把主线走通。
+5. `src/pages/chat/index.vue` 的 `sendMessage` —— 对照第 4 节的 12 个步骤,把主线走通(第 12 步的 `onBackHome` 是另一个入口)。
 6. `src/composables/useChartDrillDown(.inline).js` —— 对照第 5 节理解层级栈。
 7. 最后才是 `src/components/chart/EChartWrapper.vue` + `utils/clickMailbox.js` —— 第 6 节的跨端硬核。
 
@@ -688,5 +728,6 @@ npm run dev:h5       # 先在电脑浏览器跑起来调试(最简单,不用装�
 - **技术构成**:`uni-app(Vue3) 一套代码 → 编译成 H5 + App`。分层是「页面(大脑)/ 组件(界面积木)/ composables(逻辑积木)/ services(假装后端)/ mock(数据)/ utils(工具)」六层职责。图表用 echarts,Markdown 用 markdown-it + mp-html。
 - **数据流转(一条主线)**:用户发送 → 页面 push 用户消息 + 思考态占位 → 服务层 `routeIntent` 按关键词挑剧本、`normalizeBlocks` 归一成 blocks → 页面给 blocks 加运行态字段 → 打字机逐帧吐文本 → 文本打完其余区块淡入 → `MessageItem` 按 `type` 分发给各渲染组件 → 用户点柱子触发下钻(改 `drillStack` 换图)。
 - **两个精妙设计**:① 下钻的 **async / inline 两种交付**被服务层+协议层消化,视图层靠「数据有没有 details」自动选型、零分叉;② App 端因**逻辑层/视图层分裂**,把画图搬进 renderjs、把点击回传做成 storage 信箱。
+- **一个真踩过的坑**:项目只注册了一个页面,所以页面跳转类 API 在 H5 上根本不可用——顶部「< 首页」靠的是**就地复位会话状态**,不是路由跳转(见第 4 节步骤 12)。
 
-把这三句话加上第 4、5 节吃透,你就已经能向别人完整讲清这个 Demo 了。祝学习顺利。
+把这几句话加上第 4、5 节吃透,你就已经能向别人完整讲清这个 Demo 了。祝学习顺利。

@@ -17,7 +17,7 @@
 | 7 | §5.3.3 步骤 4「全部未安装时降级**网页版**」 | App 端 Android 末项改为 **`geo:` URI 交系统地图**（`Intent.createChooser`），H5/非 App 才走网页版（仅高德 `uri.amap.com`，按模式分 `marker` / `navigation`） | `geo:` 只能定位、不能直达导航，属已知语义限制 | `8fa8181`、`8b52505` |
 | 8 | 未提及任何地图开发者 key | 腾讯 URI 的 `referer` **必须是 lbs.qq.com 申请的开发者 key**，源码常量 `TENCENT_KEY` 已填真实 key；填错表现为「唤起成功但不定位、日志零报错」 | 真机实测踩坑 | `5853ba5` |
 | 9 | §5.1.3 打字机「按 2～4 字符分片、约 30ms/帧」 | **固定帧预算** `TARGET_FRAMES = 70` 反推步长；短文本仍 2～4 字/帧观感不变，长文本自动加大步长 | 每帧都触发整篇 Markdown 重解析 + mp-html 节点重建，固定字数步长下总渲染次数是 O(n²) | `09e83ed` |
-| 10 | §5.1.3 无中断设计；§5.1.1 顶部栏可配置 `anchorTime` | 思考态新增**「停止思考」按钮**及中断收口；锚点日期 `picker` **处于注释停用状态**，`anchorTime` 恒为默认值 | 演示冷场时可手动终止；锚点若落在演示数据区间外会出现「文案说某日、图表纹丝不动」的自相矛盾 | `48c2a1f`、`55eb567`、`c8b3960` |
+| 10 | §5.1.3 无中断设计；§5.1.1 顶部栏可配置 `anchorTime` | 思考态新增**「停止思考」按钮**及中断收口；锚点日期 `picker` **处于注释停用状态**，`anchorTime` 恒为默认值 | 演示冷场时可手动终止；锚点若落在演示数据区间外会出现「文案说某日、图表纹丝不动」的自相矛盾 | `48c2a1f`、`58eb567`、`c8b3960` |
 | 11 | §5.1.4 表格外层单独包横向滚动容器 | 整段 Markdown 统一包 `scroll-view scroll-x`，靠 `table: width: max-content` 撑出滚动；解析加 **60ms 节流** | mp-html 内部结构不可控，逐表包裹需要改写渲染产物 | `09e83ed` |
 | 12 | §7 验收项「零 `renderjs` 手写依赖」 | **该验收项作废**，替换为「App 端渲染/点击链路必须按第 4 节的双通道 + 信箱契约实现」 | 见差异 1、2 | — |
 
@@ -88,8 +88,9 @@ src/
 └── utils/
     ├── clickMailbox.js                   # （v1 未列出，新增）App 端视图层→逻辑层 plus.storage 点击信箱
     ├── markdownParser.js                 # 协议层：extractBlocksFromMarkdown / hoistDrillDetails / buildMarkdownPayload / normalizeBlocks
+    ├── staticMapUrl.js                   # （v1 未列出，新增）静态地图出图 URL 构造器（`PROVIDERS`: tencent/amap）
     ├── coordTransform.js                 # WGS-84 / GCJ-02 / BD-09 互转
-    └── mapLauncher.js                    # MAP_APPS 定义 + 全量探测 + ActionSheet + 双模式 URI + 分级兜底
+    └── mapLauncher.js                    # MAP_APPS 定义 + 全量探测 + ActionSheet + 双模式 URI + 分级兜底（含 `TENCENT_KEY` / `AMAP_KEY`）
 
 drilldown_inline_md_sample.md             # 单段 Markdown 内联协议的样例 payload（v1 未列出，新增）
 ```
@@ -265,7 +266,7 @@ index = Math.min(len, index + base + Math.floor(Math.random() * 3))   // 保留�
 
 - 卡片头标题/单位 + `level === 0` 时的下钻提示（内联模式额外标注「三层数据已随回答预置,切换零请求」）；面包屑行含返回按钮与 `scroll-x` 横向路径。
 - 顶部数值摘要栏 `summaryText`：折线图点击数据点时平铺各系列 `名称 数值+单位`；柱状图点击叶子时显示「已选中……（叶子节点,无下级明细）」。
-- 底部「让 Agent 解读当前数据」把当前层级标题、选中项、`drillStack.length` 与 `anchorTime` 拼成自然语言 emit `ask`。
+- 底部「让 Agent 解读当前数据」把 `anchorTime`、当前层级标题、选中项名拼成自然语言 emit `ask`；`drillStack.length > 1` 时**只追加一句固定文案**「当前处于下钻明细层级」——层级数值本身不进 prompt。
 - **option 硬约束（App 端踩坑固化，不可回退）**：
   1. **禁止函数型配置**（`formatter`、`itemStyle.color` 回调等）——option 经逻辑层→视图层序列化会被丢弃。柱色改为**逐数据项静态 `itemStyle.color`**：可下钻 `#4C6FFF`，叶子 `#A9C4FF`。
   2. `echarts.init` **必须显式传 `width` / `height` / `devicePixelRatio`**（取宿主 `clientWidth/clientHeight` 与 `window.devicePixelRatio`）。zrender singleCanvas 分支不接管 CSS 尺寸，默认 300×150 + dpr=1 会被拉伸成纵向 ~2 倍、横向 ~1.17 倍变形。
@@ -287,6 +288,14 @@ index = Math.min(len, index + base + Math.floor(Math.random() * 3))   // 保留�
 
 - 依旧**禁止原生 `<map>`**，纯 `view` + `image` 构建；上半区固定 16:9（`height: 0; padding-bottom: 56.25%`），`staticMapUrl` 为空或 `@error` 时回退 `/static/images/map-preview-sample-v2.png`（高德静态图真实出图样例，中心自带定位针）；CSS 大头针仅在后端声明图里没有 marker（`markerInImage` 为假）时叠加，站点名标签始终展示。
 - 下半区左侧站名/地址（超长省略），右侧**两个按钮**：`handleOpen('view')` 查看位置、`handleOpen('navi')` 去导航。**上半区 `.map-preview` 整块为点击热区，等价于「查看位置」（带 `hover-class` 按压反馈）；整卡仍不是热区。**
+
+**出图链路（`staticMapUrl.js` 的 `buildStaticMapUrl(loc, opt)`）**
+
+- 正式环境这张图由**后端调地图 WebServiceAPI 出图**后把 URL 填进 `location.staticMapUrl`，前端不持有 key；Mock 为了两条分支都能真跑到，在 `demoData.js` 里用同一套规则现拼 URL（`STATIC_MAP_OPT = { provider: 'amap', key: AMAP_KEY, zoom: 14, width: 600, height: 300, scale: 2 }`），再由 `siteList` 映射出 `markerInImage: !!staticMapUrl`。
+- `PROVIDERS` 每项声明 `coordType` 与 `build(loc, c, opt)`；出图前先 `transformCoord(loc.lng, loc.lat, loc.coordType || 'GCJ-02', provider.coordType)`。**provider 缺失、`key` 为空串、或 `lng/lat` 为 null 时返回空串**，交由卡片走本地兜底（不抛错）。
+- 选型已实测：高德同参数体积只有腾讯的 1/5.2（224KB vs 1.17MB）且连续六次全部出图；腾讯 key 权限已开但**静态图日配额只有 1 次**，第二次起返回 `status 121`（HTTP 200 + JSON，`<image>` 靠 `@error` 感知）→ 回退本地底图。本地兜底底图就是用同一个高德 key 拉下来的真实出图，所以成功/回退两态风格一致。
+- 高德两个易错点（踩过坑固化）：`location` 是 **`lng,lat` 顺序**（与腾讯的 `lat,lng` 相反）；`markers` 格式 `size,color,label:lng,lat` 中**冒号不可省**（写成 `mid,,121.47,31.23` 会被拒 `infocode 20003`，`mid,,:lng,lat` 正常出图且针上无字母）。key 必须绑「Web 服务」平台，绑给 JS API/Android/iOS 的 key 调 restapi 报 `10009 USERKEY_PLAT_NOMATCH`。
+- 兜底图换图时**必须同步改 `EmbeddedMapCard.vue` 的 `LOCAL_FALLBACK_HAS_MARKER`**（当前 `true`，因为样例图中心自带官方红钉）；否则 CSS 针开关错档，要么双钉要么无定位点。
 
 **唤起流程（`mapLauncher.js` 的 `openExternalMap(location, mode)`）**
 
@@ -347,12 +356,14 @@ index = Math.min(len, index + base + Math.floor(Math.random() * 3))   // 保留�
 ## 9. 验收检查清单（按当前实现修订）
 
 - [ ] **对话闭环与中断**：思考态 → 流式文本 → 区块进场；点「停止思考」后展示「思考已手动停止」，且迟到响应被丢弃、发送锁复位、活跃窗口收敛，可继续提问。
+- [ ] **返回首页**：消息非空时点顶部「< 首页」应就地回到欢迎态（消息清空、输入框清空、canvas 归零、无控制台报错）；流式中点它应同时收口在途请求，且**旧响应延迟回来不得污染新会话**（发送锁仍为 false、不追加旧消息）；欢迎态下再点仅 toast「已在首页」。取证脚本：`npm run check:home-btn`。
 - [ ] **混合消息流**：Markdown 正文 + 宽表格横滑不撑破气泡 + 图表卡 + 地图卡 + 胶囊同条混排。
 - [ ] **两种下钻交付模式**：`DRILL_MODE` 改 `'async'` / `'inline'` 后重新提问，两种模式下三层下钻（大区 → 城市 → 渠道）行为一致、数字一致；inline 模式下面包屑回退零请求、无 loading 遮罩。
 - [ ] **下钻状态机**：面包屑跨级点击秒回；连续点击不会压出重复层级（三个入口都被锁挡）；叶子柱仅高亮进摘要栏；占位卡激活后仍停在原层级（缓存存活）。
 - [ ] **App 真机图表**：无空白、无拉伸变形（尺寸/dpr 显式传入生效）；下钻切换无残留坐标轴与按压高亮。
 - [ ] **App 真机点击链路**：点击柱体 → 信箱写入 → 逻辑层 70ms 内派发 → 下钻生效；dev 与生产包行为一致。
-- [ ] **内嵌地图卡片**：滚动流畅无层级遮挡；整卡不响应点击，两个按钮各自生效。
+- [ ] **内嵌地图卡片**：滚动流畅无层级遮挡；上半区预览图可点（等价查看位置），下半区左侧文字/空白不响应点击，两个按钮各自生效。
+- [ ] **静态地图出图**：`staticMapUrl` 能真出图（高德）；把 key 置空或断网时回退本地兜底底图，两种情况下**均不叠加 CSS 针**（无双钉）。
 - [ ] **外部地图唤起**：点击必弹 ActionSheet（**装了高德也不短路**）；查看位置落到各家标注点页，去导航停在路线规划页；腾讯能正确定位；Android 末项交系统地图；均未安装/非 App 端打开高德网页版且坐标无明显偏移。
 - [ ] **协议归一**：后端返回标准 blocks 数组、单段 Markdown 字符串、或两者混排，前端渲染层零改动。
 - [ ] **一键切真实后端**：`USE_MOCK = false` 后接口路径与字段可用（错误处理见第 10 节遗留项）。
@@ -363,7 +374,7 @@ index = Math.min(len, index + base + Math.floor(Math.random() * 3))   // 保留�
 | :-- | :-- | :-- |
 | App 端点击链路真机闭环 | 产物级校验通过（`app-renderjs.js` 含 `plus.storage.setItem`、`app-service.js` 含 storage 消费、H5 产物无信箱代码），**装包实测记录仍缺失** | 汇报时不要表述为「已真机验证闭环」 |
 | 服务层错误处理 | `agentService.js` **无任何 try/catch**，页面 `sendMessage` 也未包裹 `sendChatMessage` | 仅 Mock 分支安全；`USE_MOCK = false` 联调前必须在服务层出口补超时/失败降级（项目现有降级模式为 try/catch + `uni.showToast`） |
-| `TENCENT_KEY` 明文写在源码 | 真实开发者 key 直接落在 `utils/mapLauncher.js` | 仓库公开或换环境前需迁移到配置/环境变量并轮换 key |
+| 地图开发者 key 明文写在源码 | `utils/mapLauncher.js` 顶部同时持有 `TENCENT_KEY`（唤起 `referer`，曾用于出图）与 `AMAP_KEY`（仅静态图出图，唤起高德 URI 本身不需要 key），均为真实 key；出图已改高德（`905a754`） | 仓库公开或换环境前需迁移到配置/环境变量并轮换两枚 key；正式接入后端后静态图由后端出图，两枚 key 都应从前端包中删除 |
 | 首页返回按钮图标 | 提交 `96b810c` 把图标元素误替换成孤立字符 `<`，模板渲染为「< 首页」，`.home-icon` 样式悬空 | **用户已决定 Demo 阶段不修复**，不要再作为独立任务提出；若改动该区域模板，可按「停止思考」按钮的 CSS 绘制方式顺带清理 |
 | 锚点日期入口 | `picker` 整段注释停用，`anchorTime` 唯一写入点不可达 | 启用时只放开模板，同时复验与演示数据区间的约束关系 |
 | `cacheMap` 无上限 | 实例私有原生 `Map`，不失效、不淘汰 | 接真实后端前加 LRU 或锚点变化时主动失效 |

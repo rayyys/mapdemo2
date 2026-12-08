@@ -36,7 +36,8 @@
     "build:quickapp-webview": "uni build -p quickapp-webview",
     "build:quickapp-webview-huawei": "uni build -p quickapp-webview-huawei",
     "build:quickapp-webview-union": "uni build -p quickapp-webview-union",
-    "check:h5-webkit": "node tests/ios-webkit-check.mjs"
+    "check:h5-webkit": "node tests/ios-webkit-check.mjs",
+    "check:home-btn": "node tests/home-btn-check.mjs"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-5030420261029002",

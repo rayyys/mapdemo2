@@ -157,6 +157,13 @@ function genId() {
 }
 
 /**
+ * 会话序号:每次「返回首页」就地复位时 +1。
+ * 在途请求完成时据此判断自己是否已属于被丢弃的旧会话,
+ * 避免旧响应回来误清新会话的发送锁 / 追加旧消息。
+ */
+let sessionSeq = 0
+
+/**
  * 锚定时间变更:picker 仅选择日期,时间统一取当日 23:59:59
  * 限定在演示数据覆盖的历史区间内:区间外的锚点无数据支撑,
  * 会出现「文案与追问声称某日、图表纹丝不动」的自相矛盾演示,故直接拒绝切换
@@ -190,6 +197,7 @@ function scrollToBottom() {
 async function sendMessage(text) {
 	text = (text || '').trim()
 	if (!text || sending.value) return
+	const session = sessionSeq
 	sending.value = true
 	inputText.value = ''
 
@@ -214,6 +222,10 @@ async function sendMessage(text) {
 	])
 
 	// 用户在等待期间已手动停止思考:丢弃本次响应,保持"思考已手动停止"展示
+	// 期间点过返回首页(会话已复位):同样丢弃,不能让旧响应回头操作新会话的状态
+	if (session !== sessionSeq) {
+		return
+	}
 	if (assistantMsg.status === 'stopped') {
 		sending.value = false
 		return
@@ -326,15 +338,36 @@ function onSend() {
 }
 
 /**
- * 返回首页:本项目首页即当前页,已有对话时 reLaunch 重建页面回到欢迎态;
- * 无对话时无需重建,仅提示,避免页面无意义闪烁
+ * 返回首页:本项目 pages.json 只注册了一个页面(首页即对话页),没有可跳的目标路由。
+ * 走 uni.reLaunch 在 H5 端必然失败:单页工程下 uni-h5 不创建 vue-router,
+ * navigate() 里 getApp().$router 为 undefined,直接抛错并 reject
+ * (dev 下先打一条「当前项目为单页面工程,不能执行页面跳转api」告警),
+ * 更糟的是 reLaunch 在报错前已执行过 removeAllPages(),页面没换但 $page 被判卸载。
+ * 因此改为「就地复位」:中断在途输出 → 清空消息(卡片随之卸载销毁)→ 回到欢迎态,
+ * 各端行为一致,不依赖路由。
  */
 function onBackHome() {
 	if (messages.value.length === 0) {
 		uni.showToast({ title: '已在首页', icon: 'none' })
 		return
 	}
-	uni.reLaunch({ url: '/pages/chat/index' })
+	// 1. 收口在途流式:停打字机,并把未完成的消息标记为 stopped,
+	//    使 sendMessage 里迟到的响应命中丢弃分支(见 session / status 判断)
+	stopTyping()
+	messages.value.forEach(m => {
+		if (m.role === 'assistant' && (m.status === 'thinking' || m.status === 'streaming')) {
+			m.interrupted = true
+			m.status = 'stopped'
+		}
+	})
+	// 2. 会话复位:旧请求不再允许改写页面状态
+	sessionSeq += 1
+	// 3. 清空消息 → v-for 卸载全部图表卡片(EChartWrapper 退订点击信箱、
+	//    renderjs 侧 dispose 图表),活跃图表窗口随之归零
+	messages.value = []
+	inputText.value = ''
+	scrollIntoId.value = ''
+	sending.value = false
 }
 
 onUnload(() => {

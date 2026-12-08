@@ -94,7 +94,7 @@ src/
 drilldown_inline_md_sample.md             # 单段 Markdown 内联协议的样例 payload（v1 未列出，新增）
 ```
 
-> `src/pages/index/` 是**空目录**（未使用），不要往这里加页面；`onBackHome` 走 `uni.reLaunch({ url: '/pages/chat/index' })`。
+> `src/pages/index/` 是**空目录**（未使用），不要往这里加页面。项目为**单页工程**，`onBackHome` 不得走 `uni.reLaunch`：H5 端单页工程不创建 vue-router，`uni-h5` 的 `navigate()` 会因 `getApp().$router` 为 `undefined` 抛错 reject（且报错前已执行 `removeAllPages()`，页面没换但 `$page` 被判卸载），必须像现在这样**就地复位**（中断在途流式 → 清空 `messages` → 回欢迎态）。
 
 ## 4. App 端运行时分层与图表跨通道架构（v1 缺失章节）
 
@@ -222,7 +222,7 @@ DrillChartCard: handleItemClick(params) 按 dataIndex 映射回 series[0].data[i
 
 ### 6.1 对话主页面 `pages/chat/index.vue`
 
-- 顶部栏自绘（`navigationStyle: custom`），`paddingTop` 取 `uni.getSystemInfoSync().statusBarHeight`（try/catch 兜底 0）；右侧为返回首页入口。
+- 顶部栏自绘（`navigationStyle: custom`），`paddingTop` 取 `uni.getSystemInfoSync().statusBarHeight`（try/catch 兜底 0）；右侧为返回首页入口——有对话则就地复位回欢迎态（`sessionSeq` 递增让在途请求的迟到响应自我丢弃），无对话仅提示不跳转。
 - 消息流 `scroll-view scroll-y` + `#chat-bottom` 哨兵锚点；`scrollToBottom()` 必须先清空 `scrollIntoId` 再 `setTimeout(30ms)` 重设，否则重复触发无效。
 - `scroll-with-animation` 用**派生值** `scrollAnimated = !messages.some(m => m.status === 'streaming')`：打字期间跟随动画会被 200ms 节流打断而抖动。不要用手动 flag（异常路径忘复位会静默失效）。
 - 发送闭环：插入用户消息 → 插入 `status:'thinking'` 助手占位 → `Promise.all([请求, sleep(600)])` → 组装 blocks → 打字机 → `finishAssistantMessage`。

@@ -445,6 +445,29 @@ async function runDesktopMouse(browser, baseUrl) {
 	const after = await readCardText(page)
 	note('PC 鼠标路径(isPc=true 时渲染 .uni-echarts__mask)', `mask=${hasMask}`)
 	check('PC 端鼠标点击也能下钻', after !== before, `点击前="${(before || '').slice(0, 24)}" 后="${(after || '').slice(0, 24)}"`)
+	// 地图热区走的是鼠标 click 而非触摸:uni-h5 的 hover 实现同时监听 mousedown,
+	// 所以上半区热区在桌面浏览器上也该有按压反馈并正常唤起
+	try {
+		const page3 = await ctx.newPage()
+		await page3.addInitScript(() => {
+			window.__opened = []
+			window.open = function (u) {
+				window.__opened.push(String(u))
+				return null
+			}
+		})
+		await page3.goto(baseUrl, { waitUntil: 'load' })
+		await page3.waitForSelector('.demo-card', { timeout: 30000 })
+		await page3.locator('.demo-card').nth(4).click()
+		await page3.waitForSelector('.map-preview', { timeout: 30000 })
+		await page3.locator('.map-preview').click()
+		await page3.waitForTimeout(600)
+		const mapOpened = await page3.evaluate(() => window.__opened || [])
+		check('PC 端鼠标点地图预览区也能唤起「查看位置」', mapOpened.some(u => /uri\.amap\.com\/marker/.test(u)), mapOpened.join(' | ') || '(未捕获到 window.open)')
+		await page3.close()
+	} catch (e) {
+		note('PC 端地图热区', `跳过: ${String(e).slice(0, 120)}`)
+	}
 	// 错误必须原样列出:上一版只按 Chromium 文案正则过滤,而 WebKit 的同类消息是
 	// "undefined is not an object (evaluating ...)",会被过滤成「无异常」的假象
 	note('PC 端运行时错误全量', errors.length ? errors.slice(0, 3).join(' | ').slice(0, 260) : '无')

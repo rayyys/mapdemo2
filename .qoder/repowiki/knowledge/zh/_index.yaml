@@ -3,11 +3,11 @@ schema_version: 1
 locale: zh-CN
 branch: main
 nodes_managed: true
-exported_at: "2026-12-08T05:49:16Z"
+exported_at: "2026-12-08T06:17:24Z"
 modules:
     "":
-        dir_name: uni-app Agent 图表 Demo 工程根与实施规格
-        title: uni-app Agent 图表 Demo 工程根与实施规格
+        dir_name: uni-app Agent 对话图表 Demo 工程根与实施规格
+        title: uni-app Agent 对话图表 Demo 工程根与实施规格
         scope:
             - .gitignore
             - index.html

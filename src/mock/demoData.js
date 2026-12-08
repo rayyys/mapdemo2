@@ -442,9 +442,11 @@ export const regionMarkdown = [
  * location block 的 staticMapUrl,前端不持有 key、不参与出图。
  * Mock 复用同一套 URL 规则,目的是让「协议带图」与「协议无图走本地兜底」两条分支
  * 在 Demo 里都真能跑到,而不是永远只显示占位位图。
- * 已知现状:TENCENT_KEY 只开了 URI 调起权限,请求静态图会返回 status 199(JSON 而非图片),
- * 于是 <image> 触发 @error 自动回退本地兜底底图;在 lbs.qq.com 开通 WebServiceAPI
- * 权限后,此处无需改动即可直接出真图。
+ * 已知现状:TENCENT_KEY 已开通 WebServiceAPI 权限并能真出图,但日配额只有 1 次
+ * (第二次起返回 status 121 「每日调用量已达到上限」,且返回的是 JSON 而非图片),
+ * 于是 <image> 触发 @error 自动回退本地兜底底图。本地兜底图就是那次唯一成功调用
+ * 拿到的官方真图(站点 A 人民广场,600*300 scale=2),所以配额耗尽与配额重置两种情
+ * 况下看到的地图内容是一致的。
  */
 const STATIC_MAP_OPT = { provider: 'tencent', key: TENCENT_KEY, zoom: 14, width: 600, height: 300, scale: 2 }
 

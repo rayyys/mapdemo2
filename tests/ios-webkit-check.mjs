@@ -385,7 +385,8 @@ async function runMobile(browser, baseUrl, tag) {
 			check('图内已带 marker 时不叠加 CSS 大头针', got.pins === 0, `marker-wrap=${got.pins}, site-tag=${got.tags}`)
 			const fb = await checkStaticMapBranch(ctx, baseUrl, 'json')
 			check('出图失败自动回退本地兜底底图', /map-preview-placeholder/.test(fb.bg), fb.bg.slice(0, 90) || '(无背景图)')
-			check('回退兜底时必须重新叠上大头针', fb.pins === 1, `marker-wrap=${fb.pins}`)
+			// 兜底图本身就是官方静态地图的真实出图，中心自带红色大头针，再叠一枚 CSS 针就会看到两枚
+			check('回退兜底时不叠加 CSS 大头针(防两枚针)', fb.pins === 0, `marker-wrap=${fb.pins}`)
 		} catch (e) {
 			note('静态地图分支检查', `跳过: ${String(e).slice(0, 120)}`)
 		}

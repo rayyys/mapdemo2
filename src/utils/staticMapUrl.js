@@ -12,8 +12,11 @@
  * 传入 loc 时统一走 transformCoord 转换,避免坐标直接落到错误坐标系而不报错。
  *
  * 权限提醒:静态地图属于 WebServiceAPI,与 URI Scheme 调起是**两种不同的 key 权限**。
- * 用只开了 URI 调起的 key 请求会返回 `{"status":199,"message":"此key未开启WebserviceAPI功能"}`
- * 而不是图片 —— 此时 <image> 触发 @error,前端自动回退本地兜底底图,不影响可用性。
+ * 两种常见的非图片响应(都是 JSON,body 里带 status,不会抛异常):
+ *   `{"status":199}` 未开启 WebServiceAPI 功能;`{"status":121}` 当日调用量达上限。
+ * 此时 <image> 触发 @error,前端自动回退本地兜底底图,不影响可用性。
+ * 实测补充:`size=600*300&scale=2` 带 markers 出图约 1.17MB(PNG),已接近卡片
+ * 在 3x 屏上的实际像素需求,再往下缩会糊;若要省流量优先降 scale 而不是降 size。
  */
 import { transformCoord } from './coordTransform.js'
 

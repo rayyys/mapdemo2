@@ -8,8 +8,13 @@
 - [src/utils/mapLauncher.js](file://src/utils/mapLauncher.js)
 - [src/mock/demoData.js](file://src/mock/demoData.js)
 - [tests/ios-webkit-check.mjs](file://tests/ios-webkit-check.mjs)
+- [tests/home-btn-check.mjs](file://tests/home-btn-check.mjs)
 - [package.json](file://package.json)
 </cite>
+
+## 更新摘要
+
+本次更新聚焦于测试覆盖增强：`tests/ios-webkit-check.mjs` 新增通过 `page.route` 拦截高德静态地图端点的桩实现，分别注入 PNG 图像与 AMAP JSON 失败响应，验证协议地图分支、回退分支、高德与腾讯行为差异以及 URL 生成边界情况；同时补充了 `tests/home-btn-check.mjs` 作为返回首页按钮的取证脚本。文档相应扩展了测试策略、桩数据加载、分支断言与故障排查章节，并更新了引用文件列表。
 
 ## 目录
 
@@ -20,8 +25,9 @@
 5. [详细组件分析](#详细组件分析)
 6. [依赖关系分析](#依赖关系分析)
 7. [性能与可用性考量](#性能与可用性考量)
-8. [故障排查指南](#故障排查指南)
-9. [结论](#结论)
+8. [测试与桩策略](#测试与桩策略)
+9. [故障排查指南](#故障排查指南)
+10. [结论](#结论)
 
 ## 简介
 
@@ -43,7 +49,8 @@
 - `src/components/chat/EmbeddedMapCard.vue`：内嵌静态地图预览卡片，负责优先使用协议中的静态地图 URL，并在失败时回退本地底图；
 - `src/utils/mapLauncher.js`：外部地图探测与唤起工具，导出高德 Web 服务 key 供静态地图 Mock 复用；
 - `src/mock/demoData.js`：Mock 数据，包含静态地图配置和站点信息，默认 provider 已改为 `amap`；
-- `tests/ios-webkit-check.mjs`：iOS WebKit 兼容取证脚本，拦截 `restapi.amap.com/v3/staticmap` 并读取 `map-preview-sample-v2.png`；
+- `tests/ios-webkit-check.mjs`：iOS WebKit 兼容取证脚本，拦截 `restapi.amap.com/v3/staticmap` 并读取 `map-preview-sample-v2.png`，同时验证协议地图与回退两种分支；
+- `tests/home-btn-check.mjs`：「返回首页」按钮取证脚本，覆盖对话态复位、流式回答中途复位、新会话出图与欢迎态重复点击等场景；
 - `package.json`：声明 uni-app 多端运行脚本与基础依赖。
 
 ```mermaid
@@ -56,6 +63,7 @@ A --> G["高德静态地图 v3"]
 H["Mock 数据<br/>demoData.js"] --> A
 I["WebKit 兼容测试<br/>ios-webkit-check.mjs"] --> G
 I --> E
+J["首页按钮取证<br/>home-btn-check.mjs"] --> C
 ```
 
 **图表来源**
@@ -64,13 +72,15 @@ I --> E
 - [src/components/chat/EmbeddedMapCard.vue:67-87](file://src/components/chat/EmbeddedMapCard.vue#L67-L87)
 - [src/utils/mapLauncher.js:23-30](file://src/utils/mapLauncher.js#L23-L30)
 - [src/mock/demoData.js:440-453](file://src/mock/demoData.js#L440-L453)
-- [tests/ios-webkit-check.mjs:120-144](file://tests/ios-webkit-check.mjs#L120-L144)
+- [tests/ios-webkit-check.mjs:120-163](file://tests/ios-webkit-check.mjs#L120-L163)
+- [tests/home-btn-check.mjs:158-214](file://tests/home-btn-check.mjs#L158-L214)
 
 **章节来源**
 - [src/utils/staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
 - [src/components/chat/EmbeddedMapCard.vue:1-281](file://src/components/chat/EmbeddedMapCard.vue#L1-L281)
 - [src/mock/demoData.js:440-484](file://src/mock/demoData.js#L440-L484)
 - [tests/ios-webkit-check.mjs:120-163](file://tests/ios-webkit-check.mjs#L120-L163)
+- [tests/home-btn-check.mjs:1-228](file://tests/home-btn-check.mjs#L1-L228)
 - [package.json:1-82](file://package.json#L1-L82)
 
 ## 核心组件
@@ -362,6 +372,7 @@ Card --> Launcher["mapLauncher.js"]
 Launcher --> Coord
 Test["ios-webkit-check.mjs"] --> StaticMap
 Test --> Card
+HomeBtn["home-btn-check.mjs"] --> Card
 ```
 
 **图表来源**
@@ -369,12 +380,14 @@ Test --> Card
 - [src/components/chat/EmbeddedMapCard.vue:57-59](file://src/components/chat/EmbeddedMapCard.vue#L57-L59)
 - [src/utils/mapLauncher.js:23-30](file://src/utils/mapLauncher.js#L23-L30)
 - [tests/ios-webkit-check.mjs:120-144](file://tests/ios-webkit-check.mjs#L120-L144)
+- [tests/home-btn-check.mjs:158-214](file://tests/home-btn-check.mjs#L158-L214)
 
 **章节来源**
 - [src/utils/staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
 - [src/components/chat/EmbeddedMapCard.vue:1-281](file://src/components/chat/EmbeddedMapCard.vue#L1-L281)
 - [src/utils/mapLauncher.js:1-303](file://src/utils/mapLauncher.js#L1-L303)
 - [tests/ios-webkit-check.mjs:120-163](file://tests/ios-webkit-check.mjs#L120-L163)
+- [tests/home-btn-check.mjs:1-228](file://tests/home-btn-check.mjs#L1-L228)
 
 ## 性能与可用性考量
 
@@ -389,6 +402,53 @@ Test --> Card
 
 [本节为通用指导，不直接分析具体文件]
 
+## 测试与桩策略
+
+静态地图 URL 构建工具的测试覆盖已通过 Playwright 的 `page.route` 得到显著增强。`tests/ios-webkit-check.mjs` 不再直连第三方配额受限的地图接口，而是先读取发行产物中的 `dist/build/h5/static/images/map-preview-sample-v2.png`，再以 `image/png` 形式注入高德 `restapi.amap.com/v3/staticmap` 响应；当 `mode === 'json'` 时，则返回高德 `USERKEY_PLAT_NOMATCH`（infocode 10009）JSON 体，模拟 key 平台绑定错误的失败路径。
+
+桩实现的关键点包括：
+
+- 路由匹配 `**restapi.amap.com/v3/staticmap**`，仅拦截高德静态地图端点；
+- PNG 桩以 `application/json` 之外的 `image/png` 内容类型返回，使 `<image>` 视为成功加载；
+- JSON 桩以 `application/json` 返回，触发图片 error 回调，驱动卡片回退到本地兜底图；
+- 桩数据来自发行产物，因此协议图与回退图风格一致，便于截图比对；
+- 桩只在 `pngBody` 可读时执行，否则整段静态地图分支检查降级为 INFO 日志。
+
+桩之后，测试依次断言：
+
+1. 协议 `staticMapUrl` 生效，背景图 URL 中包含 `staticmap`；
+2. 后端已把 marker 画进图片时，页面不出现 `.marker-wrap`；
+3. 高德返回 infocode 10009 时，背景图回退到 `map-preview-sample`；
+4. 回退兜底时同样不叠加 CSS 大头针，避免出现两枚针。
+
+此外，`tests/home-btn-check.mjs` 作为「返回首页」按钮的取证脚本，覆盖对话态复位、流式回答中途复位、新会话出图与欢迎态重复点击等场景，并通过 `window.__jumpLog` 确认全程未调用 `reLaunch`、`redirectTo`、`navigateTo`、`switchTab`、`navigateBack` 等跳转 API。该脚本与静态地图分支相互独立，但共同构成 H5 产物的端到端回归基线。
+
+```mermaid
+flowchart TD
+Route["page.route 拦截高德静态地图端点"] --> Mode{"mode 是否为 json"}
+Mode --> |是| Json["返回 USERKEY_PLAT_NOMATCH JSON"]
+Mode --> |否| Png["返回 map-preview-sample-v2.png"]
+Json --> Error["触发 image @error"]
+Error --> Fallback["卡片回退到本地兜底图"]
+Png --> Success["图片加载成功"]
+Success --> CheckMarker{"markerInImage 是否为真"}
+CheckMarker --> |是| NoOverlay["不叠加 CSS 大头针"]
+CheckMarker --> |否| Overlay["叠加 CSS 大头针"]
+Fallback --> CheckFallbackMarker{"LOCAL_FALLBACK_HAS_MARKER"}
+CheckFallbackMarker --> |true| NoOverlay
+CheckFallbackMarker --> |false| Overlay
+```
+
+**图表来源**
+- [tests/ios-webkit-check.mjs:120-163](file://tests/ios-webkit-check.mjs#L120-L163)
+- [src/components/chat/EmbeddedMapCard.vue:75-97](file://src/components/chat/EmbeddedMapCard.vue#L75-L97)
+
+**章节来源**
+- [tests/ios-webkit-check.mjs:120-163](file://tests/ios-webkit-check.mjs#L120-L163)
+- [tests/ios-webkit-check.mjs:386-402](file://tests/ios-webkit-check.mjs#L386-L402)
+- [tests/home-btn-check.mjs:158-214](file://tests/home-btn-check.mjs#L158-L214)
+- [src/components/chat/EmbeddedMapCard.vue:75-97](file://src/components/chat/EmbeddedMapCard.vue#L75-L97)
+
 ## 故障排查指南
 
 ### 静态地图返回 JSON 而不是图片
@@ -400,7 +460,7 @@ Test --> Card
 3. 确认图片 error 回调是否被触发；
 4. 确认卡片是否切换到本地兜底图片。
 
-**更新** 现在工具能正确处理两种常见的非图片响应：状态码 199（WebServiceAPI 未启用）和状态码 121（每日调用量达上限），都会触发图片 error 事件并自动回退到本地兜底底图。
+现在工具能正确处理两种常见的非图片响应：状态码 199（WebServiceAPI 未启用）和状态码 121（每日调用量达上限），都会触发图片 error 事件并自动回退到本地兜底底图。
 
 **章节来源**
 - [src/utils/staticMapUrl.js:14-20](file://src/utils/staticMapUrl.js#L14-L20)
@@ -441,7 +501,7 @@ Test --> Card
 3. 是否回退到了本地兜底底图；
 4. 图片 error 是否被误判。
 
-**更新** 本地兜底图片现在是实际的样本图片 `map-preview-sample-v2.png`，包含官方红色标记点，因此不需要额外叠加 CSS 标记。文件名后缀用于破坏浏览器缓存。
+本地兜底图片现在是实际的样本图片 `map-preview-sample-v2.png`，包含官方红色标记点，因此不需要额外叠加 CSS 标记。文件名后缀用于破坏浏览器缓存。
 
 **章节来源**
 - [src/components/chat/EmbeddedMapCard.vue:67-97](file://src/components/chat/EmbeddedMapCard.vue#L67-L97)
@@ -462,7 +522,7 @@ Test --> Card
 
 Mock 数据中的静态地图配置反映了当前的高德地图 API 状态。AMAP_KEY 连续六次请求全部出图，同参数体积只有腾讯的 1/5.2（224KB vs 1.17MB），且与 H5 降级链路 `uri.amap.com` 同一家。腾讯 TENCENT_KEY 权限已开但静态图日配额只有 1 次，第二次起返回 status 121（JSON 而非图片），`<image>` 会触发 @error 回退本地兜底底图。
 
-**更新** Mock 数据已切换为 `provider: 'amap'` 与高德 AMAP_KEY，并通过 `buildStaticMapUrl` 生成 `staticMapUrl`。本地兜底图就是那次高德真实出图样例，所以出图成功与回退两种情况下看到的地图风格一致。
+Mock 数据已切换为 `provider: 'amap'` 与高德 AMAP_KEY，并通过 `buildStaticMapUrl` 生成 `staticMapUrl`。本地兜底图就是那次高德真实出图样例，所以出图成功与回退两种情况下看到的地图风格一致。
 
 **章节来源**
 - [src/mock/demoData.js:440-484](file://src/mock/demoData.js#L440-L484)
@@ -471,8 +531,24 @@ Mock 数据中的静态地图配置反映了当前的高德地图 API 状态。A
 
 iOS WebKit 兼容测试脚本会拦截 `restapi.amap.com/v3/staticmap`，并以 `map-preview-sample-v2.png` 作为桩图片。如果静态地图分支检查跳过，通常是因为找不到兜底位图。测试还会模拟 `USERKEY_PLAT_NOMATCH`（infocode 10009）场景，验证出图失败时自动回退本地兜底底图。
 
+桩读取的是 `dist/build/h5/static/images/map-preview-sample-v2.png`，若该文件不存在，`pngBody` 为 null，整段静态地图分支检查会以 INFO 级别记录并跳过，不会导致整个脚本失败。
+
 **章节来源**
 - [tests/ios-webkit-check.mjs:120-163](file://tests/ios-webkit-check.mjs#L120-L163)
+- [tests/ios-webkit-check.mjs:386-402](file://tests/ios-webkit-check.mjs#L386-L402)
+
+### 首页按钮取证失败
+
+`tests/home-btn-check.mjs` 通过 `window.__jumpLog` 收集跳转类 API 调用，并断言全流程未调用 `reLaunch`、`redirectTo`、`navigateTo`、`switchTab`、`navigateBack`。若该脚本报告 FAIL，应优先检查：
+
+1. 是否已构建 H5 产物，或是否通过 `BASE_URL` 指向 dev 服务；
+2. 页面是否停留在欢迎态，`.welcome` 与 `.demo-card` 是否可见；
+3. 流式回答中途返回首页后，迟到响应是否仍把内容重新灌入页面；
+4. 控制台 error 与 pageerror 是否被记录；
+5. 截图是否写入 `dist/logs` 下的 `${TAG}-*.png`。
+
+**章节来源**
+- [tests/home-btn-check.mjs:141-214](file://tests/home-btn-check.mjs#L141-L214)
 
 ## 结论
 
@@ -480,6 +556,6 @@ iOS WebKit 兼容测试脚本会拦截 `restapi.amap.com/v3/staticmap`，并以 
 
 工具现已增强错误处理逻辑，能够正确处理状态码 199（WebServiceAPI 未启用）、状态码 121（每日配额超限）以及高德 `UNKNOWN_ERROR`（infocode 20003）和 `USERKEY_PLAT_NOMATCH`（infocode 10009）等非图片响应，自动回退到本地地图图片。本地回退图片已从 `map-preview-sample.png` 改为 `map-preview-sample-v2.png`，文件名后缀用于破坏浏览器缓存，该图片包含官方红色标记点，避免重复叠加 CSS 标记。Mock 数据也相应更新为高德 provider 与 AMAP_KEY。
 
-未来如需新增服务商，只需在服务商表中补充 `coordType` 与 `build` 方法，并保持 key、坐标系与外层卡片行为不变即可。
+测试层面，`tests/ios-webkit-check.mjs` 通过 `page.route` 注入 PNG 图像与 AMAP JSON 失败响应，完整覆盖协议地图分支、高德平台绑定失败回退、markerInImage 控制与 CSS 大头针叠加边界；`tests/home-btn-check.mjs` 则补齐了首页按钮在对话态、流式态与欢迎态下的端到端取证。未来如需新增服务商，只需在服务商表中补充 `coordType` 与 `build` 方法，并保持 key、坐标系与外层卡片行为不变即可。
 
 [本节为总结性内容，不直接分析具体文件]

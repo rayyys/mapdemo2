@@ -40,8 +40,8 @@ G["src/utils/staticMapUrl.js<br/>静态地图 URL 构造器"] --> A
 ```
 
 **图示来源** 
-- [demoData.js:1-526](file://src/mock/demoData.js#L1-L526)
-- [staticMapUrl.js:1-72](file://src/utils/staticMapUrl.js#L1-L72)
+- [demoData.js:1-530](file://src/mock/demoData.js#L1-L530)
+- [staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
 - [agentService.js:1-289](file://src/services/agentService.js#L1-L289)
 - [index.vue:165-206](file://src/pages/chat/index.vue#L165-L206)
 - [MessageItem.vue:1-270](file://src/components/chat/MessageItem.vue#L1-L270)
@@ -49,8 +49,8 @@ G["src/utils/staticMapUrl.js<br/>静态地图 URL 构造器"] --> A
 - [EmbeddedMapCard.vue:1-248](file://src/components/chat/EmbeddedMapCard.vue#L1-L248)
 
 **章节来源**
-- [demoData.js:1-526](file://src/mock/demoData.js#L1-L526)
-- [staticMapUrl.js:1-72](file://src/utils/staticMapUrl.js#L1-L72)
+- [demoData.js:1-530](file://src/mock/demoData.js#L1-L530)
+- [staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
 - [agentService.js:1-289](file://src/services/agentService.js#L1-L289)
 - [index.vue:165-206](file://src/pages/chat/index.vue#L165-L206)
 
@@ -63,8 +63,8 @@ G["src/utils/staticMapUrl.js<br/>静态地图 URL 构造器"] --> A
 - 地图卡片：静态地图预览 + 外部导航唤起，依据 `markerInImage` 决定是否叠加 CSS 大头针。
 
 **章节来源**
-- [demoData.js:1-526](file://src/mock/demoData.js#L1-L526)
-- [staticMapUrl.js:1-72](file://src/utils/staticMapUrl.js#L1-L72)
+- [demoData.js:1-530](file://src/mock/demoData.js#L1-L530)
+- [staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
 - [agentService.js:1-289](file://src/services/agentService.js#L1-L289)
 - [MessageItem.vue:1-270](file://src/components/chat/MessageItem.vue#L1-L270)
 - [DrillChartCard.vue:1-487](file://src/components/chart/DrillChartCard.vue#L1-L487)
@@ -99,8 +99,8 @@ L-->>U : 查看位置/去导航
 
 **图示来源** 
 - [agentService.js:225-244](file://src/services/agentService.js#L225-L244)
-- [demoData.js:449-480](file://src/mock/demoData.js#L449-L480)
-- [staticMapUrl.js:64-71](file://src/utils/staticMapUrl.js#L64-L71)
+- [demoData.js:439-484](file://src/mock/demoData.js#L439-L484)
+- [staticMapUrl.js:71-78](file://src/utils/staticMapUrl.js#L71-L78)
 - [index.vue:165-206](file://src/pages/chat/index.vue#L165-L206)
 - [MessageItem.vue:40-70](file://src/components/chat/MessageItem.vue#L40-L70)
 - [DrillChartCard.vue:100-122](file://src/components/chart/DrillChartCard.vue#L100-L122)
@@ -131,7 +131,7 @@ L-->>U : 查看位置/去导航
 - Markdown 摘要
   - 订单汇总、大区下钻、趋势分析、站点说明、兜底引导文案
 
-**更新** 站点列表导出前调用 `buildStaticMapUrl()` 生成静态地图 URL，并通过 `markerInImage: !!staticMapUrl` 同步指示图片是否包含大头针；当 key 未开启 WebServiceAPI 或坐标缺失时，URL 为空且 `markerInImage` 为假，卡片自动走本地兜底。
+**更新** 站点列表导出前调用 `buildStaticMapUrl()` 生成静态地图 URL，并通过 `markerInImage: !!staticMapUrl` 同步指示图片是否包含大头针；当 key 未开启 WebServiceAPI 或坐标缺失时，URL 为空且 `markerInImage` 为假，卡片自动走本地兜底。当前演示默认使用高德 `AMAP_KEY`，因为腾讯静态图日配额仅允许一次成功调用，第二次起返回 status 121 的 JSON 而非图片，会导致 `<image>` 触发 `@error` 回退本地占位图；切换高德后，“协议含 marker 的图片”分支可以稳定走通，本地回退图也改用真实高德出图样例，保证两条分支视觉一致。
 
 ```mermaid
 flowchart TD
@@ -149,17 +149,18 @@ UrlGen --> Flag["markerInImage = !!staticMapUrl"]
 ```
 
 **图示来源** 
-- [demoData.js:9-29](file://src/mock/demoData.js#L9-L29)
-- [demoData.js:31-161](file://src/mock/demoData.js#L31-L161)
-- [demoData.js:175-199](file://src/mock/demoData.js#L175-L199)
-- [demoData.js:201-390](file://src/mock/demoData.js#L201-L390)
-- [demoData.js:392-419](file://src/mock/demoData.js#L392-L419)
-- [demoData.js:437-457](file://src/mock/demoData.js#L437-L457)
-- [demoData.js:459-503](file://src/mock/demoData.js#L459-L503)
-- [demoData.js:449-480](file://src/mock/demoData.js#L449-L480)
+- [demoData.js:11-31](file://src/mock/demoData.js#L11-L31)
+- [demoData.js:33-163](file://src/mock/demoData.js#L33-L163)
+- [demoData.js:177-201](file://src/mock/demoData.js#L177-L201)
+- [demoData.js:203-382](file://src/mock/demoData.js#L203-L382)
+- [demoData.js:384-392](file://src/mock/demoData.js#L384-L392)
+- [demoData.js:394-409](file://src/mock/demoData.js#L394-L409)
+- [demoData.js:411-421](file://src/mock/demoData.js#L411-L421)
+- [demoData.js:423-437](file://src/mock/demoData.js#L423-L437)
+- [demoData.js:439-484](file://src/mock/demoData.js#L439-L484)
 
 **章节来源**
-- [demoData.js:1-526](file://src/mock/demoData.js#L1-L526)
+- [demoData.js:1-530](file://src/mock/demoData.js#L1-L530)
 
 ### 静态地图 URL 构造器：staticMapUrl.js
 - 提供 `buildStaticMapUrl(loc, opt)`，按 `provider` 选择腾讯或高德静态图构建逻辑。
@@ -167,10 +168,10 @@ UrlGen --> Flag["markerInImage = !!staticMapUrl"]
 - 传入坐标会先经 `transformCoord()` 转换为目标服务商要求的坐标系，默认 GCJ-02。
 - 腾讯与高德均支持 `zoom`、`width`、`height`、`scale` 与 markers 参数。
 
-**更新** 该函数是 Mock 站点数据生成 `staticMapUrl` 的唯一入口，确保 Mock 与未来后端下发的 URL 规则一致；当权限不足返回空串时，`markerInImage` 为假，地图卡片不叠加 CSS 大头针。
+**更新** 该函数是 Mock 站点数据生成 `staticMapUrl` 的唯一入口，确保 Mock 与未来后端下发的 URL 规则一致；当权限不足返回空串时，`markerInImage` 为假，地图卡片不叠加 CSS 大头针。当前演示默认 provider 为 `amap`，key 来自 `mapLauncher.js` 导出的 `AMAP_KEY`，以规避腾讯静态图日配额限制带来的非图片响应。
 
 **章节来源**
-- [staticMapUrl.js:1-72](file://src/utils/staticMapUrl.js#L1-L72)
+- [staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
 
 ### Agent 服务层：agentService.js
 - 意图路由
@@ -271,7 +272,7 @@ DrillChartCard --> UseChartDrillDownInline : "内联模式"
 - “查看位置”与“去导航”分别唤起外部地图应用的不同页面
 - `markerInImage` 为真时不再叠加 CSS 大头针，避免双钉
 
-**更新** 地图卡片现在依据 `markerInImage` 判断是否叠加 CSS 大头针；当 Mock 生成的 `staticMapUrl` 有效时，钉已在图片中，卡片只负责展示与导航。
+**更新** 地图卡片现在依据 `markerInImage` 判断是否叠加 CSS 大头针；当 Mock 生成的 `staticMapUrl` 有效时，钉已在图片中，卡片只负责展示与导航。由于当前 Mock 默认使用高德 key，出图成功与回退两条分支都基于高德出图，视觉上保持一致。
 
 **章节来源**
 - [EmbeddedMapCard.vue:1-248](file://src/components/chat/EmbeddedMapCard.vue#L1-L248)
@@ -296,8 +297,8 @@ Pkg["package.json"] --> P
 ```
 
 **图示来源** 
-- [demoData.js:1-526](file://src/mock/demoData.js#L1-L526)
-- [staticMapUrl.js:1-72](file://src/utils/staticMapUrl.js#L1-L72)
+- [demoData.js:1-530](file://src/mock/demoData.js#L1-L530)
+- [staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
 - [agentService.js:1-289](file://src/services/agentService.js#L1-L289)
 - [index.vue:165-206](file://src/pages/chat/index.vue#L165-L206)
 - [MessageItem.vue:1-270](file://src/components/chat/MessageItem.vue#L1-L270)
@@ -318,7 +319,7 @@ Pkg["package.json"] --> P
 - 内存保护
   - 对话流中仅对最新 3 条含图表的消息默认挂载活跃实例，历史图表按需激活
 - 静态地图 URL 与标记一致性
-  - `staticMapUrl` 由 `buildStaticMapUrl()` 集中生成，`markerInImage` 与其布尔值严格同步，避免前端重复叠加大头针；key 缺失或权限不足时返回空串，卡片自动回退本地底图，不影响可用性
+  - `staticMapUrl` 由 `buildStaticMapUrl()` 集中生成，`markerInImage` 与其布尔值严格同步，避免前端重复叠加大头针；key 缺失或权限不足时返回空串，卡片自动回退本地底图，不影响可用性。当前演示默认 provider 为 `amap`，key 来自 `mapLauncher.js` 的 `AMAP_KEY`，以避免腾讯静态图日配额限制导致的非图片响应。
 
 [本节为通用指导，不直接分析具体文件]
 
@@ -333,13 +334,15 @@ Pkg["package.json"] --> P
   - 回退到本地静态底图，检查 `staticMapUrl` 与 onImgError 逻辑
 - 出现双钉或钉未显示
   - 确认 `markerInImage` 与 URL 中 markers 参数保持一致；若 URL 为空，`markerInImage` 应为假，卡片才会叠加 CSS 大头针
+- 腾讯静态图返回 JSON 而非图片
+  - 若 provider 仍为 tencent 且当日配额耗尽，会收到 status 121 的 JSON，此时 `<image>` 触发 `@error` 回退本地占位图；建议把 `STATIC_MAP_OPT.provider` 改为 `amap`，并使用 `mapLauncher.js` 导出的 `AMAP_KEY`，以保证“协议含 marker 的图片”分支稳定走通。
 
 **章节来源**
 - [index.vue:165-174](file://src/pages/chat/index.vue#L165-L174)
 - [DrillChartCard.vue:100-122](file://src/components/chart/DrillChartCard.vue#L100-L122)
 - [EmbeddedMapCard.vue:58-79](file://src/components/chat/EmbeddedMapCard.vue#L58-L79)
-- [demoData.js:449-480](file://src/mock/demoData.js#L449-L480)
-- [staticMapUrl.js:64-71](file://src/utils/staticMapUrl.js#L64-L71)
+- [demoData.js:439-484](file://src/mock/demoData.js#L439-L484)
+- [staticMapUrl.js:71-78](file://src/utils/staticMapUrl.js#L71-L78)
 
 ## 结论
-该项目的 Mock 数据结构围绕“图表块 + 下钻明细 + Markdown 摘要 + 站点坐标 + 静态地图 URL”展开，既满足当前演示需求，又与未来真实后端共享同一套 JSON 协议。Agent 服务层通过关键词意图路由与两种下钻交付模式，将 Mock 数据无缝接入对话消息流；前端组件按 type 分发渲染，兼顾交互体验与性能。站点坐标通过 `buildStaticMapUrl()` 生成 `staticMapUrl`，并用 `markerInImage` 明确指示图片是否包含大头针，从而保证 Mock 与真实链路在“有图/无图”两条分支上都能正确表现。通过扁平明细数组与派生查找表的设计，保证了父子数据的一致性，降低了维护成本。
+该项目的 Mock 数据结构围绕“图表块 + 下钻明细 + Markdown 摘要 + 站点坐标 + 静态地图 URL”展开，既满足当前演示需求，又与未来真实后端共享同一套 JSON 协议。Agent 服务层通过关键词意图路由与两种下钻交付模式，将 Mock 数据无缝接入对话消息流；前端组件按 type 分发渲染，兼顾交互体验与性能。站点坐标通过 `buildStaticMapUrl()` 生成 `staticMapUrl`，并用 `markerInImage` 明确指示图片是否包含大头针，从而保证 Mock 与真实链路在“有图/无图”两条分支上都能正确表现。当前演示默认使用高德 `AMAP_KEY`，规避腾讯静态图日配额限制带来的非图片响应，使“协议含 marker 的图片”分支和本地回退分支都能在 Demo 中稳定跑通。通过扁平明细数组与派生查找表的设计，保证了父子数据的一致性，降低了维护成本。

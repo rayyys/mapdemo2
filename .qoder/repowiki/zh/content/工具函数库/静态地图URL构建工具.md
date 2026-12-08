@@ -7,6 +7,7 @@
 - [src/components/chat/EmbeddedMapCard.vue](file://src/components/chat/EmbeddedMapCard.vue)
 - [src/utils/mapLauncher.js](file://src/utils/mapLauncher.js)
 - [src/mock/demoData.js](file://src/mock/demoData.js)
+- [tests/ios-webkit-check.mjs](file://tests/ios-webkit-check.mjs)
 - [package.json](file://package.json)
 </cite>
 
@@ -24,11 +25,12 @@
 
 ## 简介
 
-本仓库中的"静态地图 URL 构建工具"负责根据位置坐标、服务商与显示参数，生成高德或腾讯的静态地图图片请求地址。该工具在正式环境中由后端 Agent 调用地图官方 WebServiceAPI 生成图片并放入协议字段；前端仅负责展示，不参与出图，也不持有密钥。工具的存在价值在于：
+本仓库中的"静态地图 URL 构建工具"负责根据位置坐标、服务商与显示参数，生成高德或腾讯的静态地图图片请求地址。当前默认服务商已切换为高德，Mock 数据与测试套件也同步指向 `restapi.amap.com/v3/staticmap` 端点与高德 Web 服务 key。正式环境中该图由后端 Agent 调用地图官方 WebServiceAPI 生成并放入协议字段；前端仅负责展示，不参与出图，也不持有密钥。工具的存在价值在于：
 
 - 在 Mock 阶段复用同一套 URL 规则，让"协议里有图 / 协议里没图"两条分支都能真实走通；
 - 明确记录后端下发这张图时的来源与参数口径，便于前后端联调对表；
-- 统一处理坐标系转换，避免经纬度落到错误坐标系而不报错。
+- 统一处理坐标系转换，避免经纬度落到错误坐标系而不报错；
+- 通过本地兜底图片破坏浏览器缓存，保证回退路径始终拿到带标记点的最新样本。
 
 该工具主要服务于聊天回答框内的内嵌静态地图预览卡片，并在加载失败时自动回退到本地兜底底图，保证用户体验不中断。
 
@@ -36,34 +38,39 @@
 
 围绕静态地图 URL 构建的相关代码集中在 `src/utils` 与 `src/components/chat` 两个目录中：
 
-- `src/utils/staticMapUrl.js`：提供统一的静态地图 URL 构造入口，内部按服务商拆分实现；
+- `src/utils/staticMapUrl.js`：提供统一的静态地图 URL 构造入口，内部按服务商拆分实现，默认 provider 为 `amap`；
 - `src/utils/coordTransform.js`：提供 WGS-84、GCJ-02、BD-09 之间的坐标转换能力；
 - `src/components/chat/EmbeddedMapCard.vue`：内嵌静态地图预览卡片，负责优先使用协议中的静态地图 URL，并在失败时回退本地底图；
-- `src/utils/mapLauncher.js`：外部地图探测与唤起工具，虽然不直接参与静态图 URL 拼接，但共享腾讯开发者 key 与坐标系约定；
-- `src/mock/demoData.js`：Mock 数据，包含静态地图配置和站点信息；
+- `src/utils/mapLauncher.js`：外部地图探测与唤起工具，导出高德 Web 服务 key 供静态地图 Mock 复用；
+- `src/mock/demoData.js`：Mock 数据，包含静态地图配置和站点信息，默认 provider 已改为 `amap`；
+- `tests/ios-webkit-check.mjs`：iOS WebKit 兼容取证脚本，拦截 `restapi.amap.com/v3/staticmap` 并读取 `map-preview-sample-v2.png`；
 - `package.json`：声明 uni-app 多端运行脚本与基础依赖。
 
 ```mermaid
 graph TB
 A["静态地图 URL 构建工具<br/>staticMapUrl.js"] --> B["坐标转换工具<br/>coordTransform.js"]
 C["内嵌静态地图卡片<br/>EmbeddedMapCard.vue"] --> D["外部地图唤起工具<br/>mapLauncher.js"]
-C --> E["本地兜底图片<br/>static/images/map-preview-sample.png"]
+C --> E["本地兜底图片<br/>static/images/map-preview-sample-v2.png"]
 A --> F["腾讯静态地图 v2"]
 A --> G["高德静态地图 v3"]
 H["Mock 数据<br/>demoData.js"] --> A
+I["WebKit 兼容测试<br/>ios-webkit-check.mjs"] --> G
+I --> E
 ```
 
 **图表来源**
-- [src/utils/staticMapUrl.js:25-56](file://src/utils/staticMapUrl.js#L25-L56)
+- [src/utils/staticMapUrl.js:29-63](file://src/utils/staticMapUrl.js#L29-L63)
 - [src/utils/coordTransform.js:96-115](file://src/utils/coordTransform.js#L96-L115)
-- [src/components/chat/EmbeddedMapCard.vue:60-88](file://src/components/chat/EmbeddedMapCard.vue#L60-L88)
-- [src/utils/mapLauncher.js:14-20](file://src/utils/mapLauncher.js#L14-L20)
-- [src/mock/demoData.js:440-451](file://src/mock/demoData.js#L440-L451)
+- [src/components/chat/EmbeddedMapCard.vue:67-87](file://src/components/chat/EmbeddedMapCard.vue#L67-L87)
+- [src/utils/mapLauncher.js:23-30](file://src/utils/mapLauncher.js#L23-L30)
+- [src/mock/demoData.js:440-453](file://src/mock/demoData.js#L440-L453)
+- [tests/ios-webkit-check.mjs:120-144](file://tests/ios-webkit-check.mjs#L120-L144)
 
 **章节来源**
-- [src/utils/staticMapUrl.js:1-75](file://src/utils/staticMapUrl.js#L1-L75)
-- [src/components/chat/EmbeddedMapCard.vue:1-269](file://src/components/chat/EmbeddedMapCard.vue#L1-L269)
-- [src/mock/demoData.js:440-528](file://src/mock/demoData.js#L440-L528)
+- [src/utils/staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
+- [src/components/chat/EmbeddedMapCard.vue:1-281](file://src/components/chat/EmbeddedMapCard.vue#L1-L281)
+- [src/mock/demoData.js:440-484](file://src/mock/demoData.js#L440-L484)
+- [tests/ios-webkit-check.mjs:120-163](file://tests/ios-webkit-check.mjs#L120-L163)
 - [package.json:1-82](file://package.json#L1-L82)
 
 ## 核心组件
@@ -72,9 +79,9 @@ H["Mock 数据<br/>demoData.js"] --> A
 
 `buildStaticMapUrl(loc, opt)` 是对外暴露的统一入口，接收一个包含经纬度的位置对象和一组显示选项，返回最终图片 URL。若缺少服务商、key、位置信息或经纬度，则返回空字符串，交由上层组件走本地兜底逻辑。
 
-默认行为如下：
+当前默认行为如下：
 
-- 未指定服务商时使用腾讯静态地图；
+- 未指定服务商时使用高德静态地图；
 - 默认缩放等级为 14；
 - 默认尺寸为宽 600、高 300；
 - 默认清晰度 scale 为 2；
@@ -84,7 +91,7 @@ H["Mock 数据<br/>demoData.js"] --> A
 ```mermaid
 flowchart TD
 Start(["进入 buildStaticMapUrl"]) --> ParseOpt["解析 opt 默认值<br/>key / zoom / width / height / scale"]
-ParseOpt --> PickProvider["选择服务商<br/>默认 tencent"]
+ParseOpt --> PickProvider["选择服务商<br/>默认 amap"]
 PickProvider --> Validate{"是否具备<br/>provider.build / key / loc / lng / lat"}
 Validate --> |否| ReturnEmpty["返回空字符串"]
 Validate --> |是| Transform["调用 transformCoord 转换坐标"]
@@ -95,11 +102,11 @@ ReturnUrl --> End
 ```
 
 **图表来源**
-- [src/utils/staticMapUrl.js:64-71](file://src/utils/staticMapUrl.js#L64-L71)
+- [src/utils/staticMapUrl.js:71-78](file://src/utils/staticMapUrl.js#L71-L78)
 - [src/utils/coordTransform.js:96-115](file://src/utils/coordTransform.js#L96-L115)
 
 **章节来源**
-- [src/utils/staticMapUrl.js:20-75](file://src/utils/staticMapUrl.js#L20-L75)
+- [src/utils/staticMapUrl.js:20-79](file://src/utils/staticMapUrl.js#L20-L79)
 
 ### 坐标转换工具
 
@@ -124,7 +131,8 @@ ReturnUrl --> End
 - 优先使用协议中的 `staticMapUrl`；
 - 图片加载失败时切换为本地兜底底图；
 - 仅在协议图未成功加载或未把大头针画进图片时叠加 CSS 定位标记；
-- 点击"查看位置"或"去导航"时调用外部地图唤起工具。
+- 点击"查看位置"或"去导航"时调用外部地图唤起工具；
+- 本地兜底图片路径为 `map-preview-sample-v2.png`，文件名后缀用于破坏浏览器缓存。
 
 ```mermaid
 sequenceDiagram
@@ -141,24 +149,25 @@ Launcher->>MapApp : 打开 URI Scheme 或网页链接
 ```
 
 **图表来源**
-- [src/components/chat/EmbeddedMapCard.vue:60-102](file://src/components/chat/EmbeddedMapCard.vue#L60-L102)
-- [src/utils/mapLauncher.js:1-114](file://src/utils/mapLauncher.js#L1-L114)
+- [src/components/chat/EmbeddedMapCard.vue:67-106](file://src/components/chat/EmbeddedMapCard.vue#L67-L106)
+- [src/utils/mapLauncher.js:267-302](file://src/utils/mapLauncher.js#L267-L302)
 
 **章节来源**
-- [src/components/chat/EmbeddedMapCard.vue:1-269](file://src/components/chat/EmbeddedMapCard.vue#L1-L269)
+- [src/components/chat/EmbeddedMapCard.vue:1-281](file://src/components/chat/EmbeddedMapCard.vue#L1-L281)
 
 ### 外部地图唤起工具
 
-外部地图唤起工具负责探测本机已安装的高德、百度、腾讯、Apple 地图等应用，并按"查看位置"或"导航"两种模式构造对应 URI。它同时导出腾讯开发者 key，供静态地图 Mock 复用，避免凭据分散维护。
+外部地图唤起工具负责探测本机已安装的高德、百度、腾讯、Apple 地图等应用，并按"查看位置"或"导航"两种模式构造对应 URI。它同时导出高德 Web 服务 key，供静态地图 Mock 复用，避免凭据分散维护。
 
 该工具与静态地图 URL 构建器的关联点在于：
 
 - 两者都强调坐标系差异，尤其是百度地图使用 BD-09；
-- 两者都依赖腾讯开发者 key；
-- 卡片通过该工具完成用户点击后的外部跳转。
+- 两者都依赖高德 Web 服务 key；
+- 卡片通过该工具完成用户点击后的外部跳转；
+- H5 环境默认降级到高德网页版 `uri.amap.com`。
 
 **章节来源**
-- [src/utils/mapLauncher.js:1-114](file://src/utils/mapLauncher.js#L1-L114)
+- [src/utils/mapLauncher.js:1-303](file://src/utils/mapLauncher.js#L1-L303)
 
 ## 架构总览
 
@@ -191,10 +200,10 @@ Card --> Launcher
 ```
 
 **图表来源**
-- [src/components/chat/EmbeddedMapCard.vue:51-102](file://src/components/chat/EmbeddedMapCard.vue#L51-L102)
-- [src/utils/staticMapUrl.js:25-75](file://src/utils/staticMapUrl.js#L25-L75)
+- [src/components/chat/EmbeddedMapCard.vue:57-106](file://src/components/chat/EmbeddedMapCard.vue#L57-L106)
+- [src/utils/staticMapUrl.js:29-78](file://src/utils/staticMapUrl.js#L29-L78)
 - [src/utils/coordTransform.js:96-115](file://src/utils/coordTransform.js#L96-L115)
-- [src/utils/mapLauncher.js:1-114](file://src/utils/mapLauncher.js#L1-L114)
+- [src/utils/mapLauncher.js:267-302](file://src/utils/mapLauncher.js#L267-L302)
 
 ## 详细组件分析
 
@@ -202,14 +211,14 @@ Card --> Launcher
 
 #### 支持的服务商
 
-当前内置两个服务商：
+当前内置两个服务商，默认 provider 为 `amap`：
 
 | 服务商 | 坐标系 | 中心点顺序 | 标记点格式 | 典型用途 |
 | :--- | :--- | :--- | :--- | :--- |
-| 腾讯 | GCJ-02 | `lat,lng` | `size:mid|color:red|lat,lng` | 函数默认服务商 |
-| 高德 | GCJ-02 | `lng,lat` | `mid,,:lng,lat` | Demo 实际使用（`STATIC_MAP_OPT.provider = 'amap'`）|
+| 高德 | GCJ-02 | `lng,lat` | `mid,,:${c.lng},${c.lat}` | 默认服务商 |
+| 腾讯 | GCJ-02 | `lat,lng` | `size:mid|color:red|lat,lng` | 备选服务商 |
 
-需要注意高德的中心点与标记点都是 `lng,lat` 顺序，这是最容易写错的地方。实测补充：`markers` 里的冒号是必需分隔符，写成 `mid,,lng,lat`（省冒号）或裸 `lng,lat` 都会被拒 `infocode 20003`；要得到不带字母的素针就写 `mid,,:lng,lat`（标签位留空但保留冒号），填 `A` 会把字母画进针里。高德所有错误均返回 HTTP 200 + JSON body，判断是否出图要看 content-type 而不是状态码。
+需要注意高德的中心点与标记点都是 `lng,lat` 顺序，这是最容易写错的地方。
 
 #### 参数说明
 
@@ -218,7 +227,7 @@ Card --> Launcher
 | `loc.lng` | 数字 | 必填 | 经度 |
 | `loc.lat` | 数字 | 必填 | 纬度 |
 | `loc.coordType` | 字符串 | `GCJ-02` | 输入坐标系 |
-| `opt.provider` | 字符串 | `tencent` | 服务商 |
+| `opt.provider` | 字符串 | `amap` | 服务商 |
 | `opt.key` | 字符串 | 必填 | 服务商 key |
 | `opt.zoom` | 数字 | `14` | 缩放等级 |
 | `opt.width` | 数字 | `600` | 图片宽度 |
@@ -248,10 +257,34 @@ ProviderBuild --> Url["返回静态地图 URL"]
 ```
 
 **图表来源**
-- [src/utils/staticMapUrl.js:64-71](file://src/utils/staticMapUrl.js#L64-L71)
+- [src/utils/staticMapUrl.js:71-78](file://src/utils/staticMapUrl.js#L71-L78)
 
 **章节来源**
-- [src/utils/staticMapUrl.js:20-75](file://src/utils/staticMapUrl.js#L20-L75)
+- [src/utils/staticMapUrl.js:20-79](file://src/utils/staticMapUrl.js#L20-L79)
+
+### 高德标记点冒号陷阱
+
+高德 `PROVIDERS.amap.build()` 的 markers 参数必须写成 `mid,,:${c.lng},${c.lat}`，其中 label 字段后的冒号不能省略。实测 `mid,,121.47,31.23`（无冒号）与 `121.47,31.23` 都会被拒绝为 `{"info":"UNKNOWN_ERROR","infocode":"20003"}`；而 `mid,,:lng,lat`（标签留空但保留冒号）能正常出图且针上不带字母。如果写成 `mid,,A:`，会把字母 A 画进针里，多站点场景会出现穿帮。
+
+**章节来源**
+- [src/utils/staticMapUrl.js:45-62](file://src/utils/staticMapUrl.js#L45-L62)
+
+### 高德平台绑定限制
+
+高德 Web 服务 key 必须是"服务平台 = Web服务"的类型。另一个绑给 JS API 的 key 调 `restapi.amap.com/v3/staticmap` 会返回 HTTP 200 + JSON `{"info":"USERKEY_PLAT_NOMATCH","infocode":"10009","status":"0"}`，因为一个 key 只能绑定一个平台，JS API、Android、iOS 的 key 调 restapi 都会报这个错，需要新建 Web 服务 key。
+
+**章节来源**
+- [src/utils/staticMapUrl.js:14-20](file://src/utils/staticMapUrl.js#L14-L20)
+- [src/utils/mapLauncher.js:23-30](file://src/utils/mapLauncher.js#L23-L30)
+- [tests/ios-webkit-check.mjs:136-144](file://tests/ios-webkit-check.mjs#L136-L144)
+
+### 体积对比与尺寸建议
+
+实测 `size=600*300&scale=2` 带 markers 出图时，高德约 224KB，腾讯约 1.17MB，相差 5.2 倍，均已接近 319px 卡片在 3x 屏上的实际像素需求，再往下缩会糊。若要省流量，应优先降 scale 而不是降 size。
+
+**章节来源**
+- [src/utils/staticMapUrl.js:19-20](file://src/utils/staticMapUrl.js#L19-L20)
+- [src/utils/mapLauncher.js:23-30](file://src/utils/mapLauncher.js#L23-L30)
 
 ### 坐标转换工具分析
 
@@ -275,10 +308,10 @@ ProviderBuild --> Url["返回静态地图 URL"]
 卡片通过计算属性决定最终图片地址：
 
 - 如果图片尚未失败且协议中存在 `staticMapUrl`，则使用该 URL；
-- 否则使用本地兜底图片；
+- 否则使用本地兜底图片 `map-preview-sample-v2.png`；
 - 是否叠加 CSS 大头针取决于"协议图是否真正加载成功"以及"后端是否已经把 marker 画进图片"。
 
-这种设计避免了"有 URL 但返回 JSON 错误"的情况留下空白底图。
+这种设计避免了"有 URL 但返回 JSON 错误"的情况留下空白底图。文件名中的 `-v2` 用于破坏浏览器缓存，避免老客户端拿着"无钉旧图 + 已关闭的 CSS 针"显示没有标记的地图。
 
 ```mermaid
 flowchart TD
@@ -288,15 +321,15 @@ Success --> |否| Failed["标记加载失败"]
 Ready --> MarkerCheck{"后端是否已把大头针画进图片?"}
 MarkerCheck --> |是| NoOverlay["不叠加 CSS 大头针"]
 MarkerCheck --> |否| Overlay["叠加 CSS 大头针"]
-Failed --> Fallback["切换本地兜底底图"]
+Failed --> Fallback["切换本地兜底底图<br/>map-preview-sample-v2.png"]
 Fallback --> Overlay
 ```
 
 **图表来源**
-- [src/components/chat/EmbeddedMapCard.vue:60-97](file://src/components/chat/EmbeddedMapCard.vue#L60-L97)
+- [src/components/chat/EmbeddedMapCard.vue:67-97](file://src/components/chat/EmbeddedMapCard.vue#L67-L97)
 
 **章节来源**
-- [src/components/chat/EmbeddedMapCard.vue:51-269](file://src/components/chat/EmbeddedMapCard.vue#L51-L269)
+- [src/components/chat/EmbeddedMapCard.vue:57-107](file://src/components/chat/EmbeddedMapCard.vue#L57-L107)
 
 ### 外部地图唤起工具分析
 
@@ -305,10 +338,10 @@ Fallback --> Overlay
 - 区分"查看位置"与"导航"两种模式；
 - 为每个平台分别提供 Android 与 iOS 的 URI 构造函数；
 - 在 H5 或原生地图不可用时降级到网页版地图；
-- 导出腾讯开发者 key，供静态地图 Mock 复用。
+- 导出高德 Web 服务 key，供静态地图 Mock 复用。
 
 **章节来源**
-- [src/utils/mapLauncher.js:1-114](file://src/utils/mapLauncher.js#L1-L114)
+- [src/utils/mapLauncher.js:1-303](file://src/utils/mapLauncher.js#L1-L303)
 
 ## 依赖关系分析
 
@@ -317,8 +350,9 @@ Fallback --> Overlay
 - 构建器依赖坐标转换工具；
 - 卡片依赖构建器生成的 URL 或协议下发的 URL；
 - 卡片依赖外部地图唤起工具；
-- 外部地图工具与静态地图工具共享腾讯开发者 key；
-- 所有地图相关功能都运行在 uni-app 多端环境下。
+- 外部地图工具与静态地图工具共享高德 Web 服务 key；
+- 所有地图相关功能都运行在 uni-app 多端环境下；
+- 测试套件拦截 `restapi.amap.com/v3/staticmap` 并读取 `map-preview-sample-v2.png`。
 
 ```mermaid
 graph LR
@@ -326,17 +360,21 @@ StaticMap["staticMapUrl.js"] --> Coord["coordTransform.js"]
 Card["EmbeddedMapCard.vue"] --> StaticMap
 Card --> Launcher["mapLauncher.js"]
 Launcher --> Coord
+Test["ios-webkit-check.mjs"] --> StaticMap
+Test --> Card
 ```
 
 **图表来源**
-- [src/utils/staticMapUrl.js:18-18](file://src/utils/staticMapUrl.js#L18-L18)
-- [src/components/chat/EmbeddedMapCard.vue:51-53](file://src/components/chat/EmbeddedMapCard.vue#L51-L53)
-- [src/utils/mapLauncher.js:12-12](file://src/utils/mapLauncher.js#L12-L12)
+- [src/utils/staticMapUrl.js:22-22](file://src/utils/staticMapUrl.js#L22-L22)
+- [src/components/chat/EmbeddedMapCard.vue:57-59](file://src/components/chat/EmbeddedMapCard.vue#L57-L59)
+- [src/utils/mapLauncher.js:23-30](file://src/utils/mapLauncher.js#L23-L30)
+- [tests/ios-webkit-check.mjs:120-144](file://tests/ios-webkit-check.mjs#L120-L144)
 
 **章节来源**
-- [src/utils/staticMapUrl.js:1-75](file://src/utils/staticMapUrl.js#L1-L75)
-- [src/components/chat/EmbeddedMapCard.vue:1-269](file://src/components/chat/EmbeddedMapCard.vue#L1-L269)
-- [src/utils/mapLauncher.js:1-114](file://src/utils/mapLauncher.js#L1-L114)
+- [src/utils/staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
+- [src/components/chat/EmbeddedMapCard.vue:1-281](file://src/components/chat/EmbeddedMapCard.vue#L1-L281)
+- [src/utils/mapLauncher.js:1-303](file://src/utils/mapLauncher.js#L1-L303)
+- [tests/ios-webkit-check.mjs:120-163](file://tests/ios-webkit-check.mjs#L120-L163)
 
 ## 性能与可用性考量
 
@@ -346,7 +384,8 @@ Launcher --> Coord
 - 宽高比由卡片固定为 16:9，避免布局抖动；
 - 图片加载失败时立即切换本地兜底，避免长时间白屏；
 - 若后端 key 未开启 WebServiceAPI，会返回 JSON 而非图片，此时前端通过图片 error 事件自动回退；
-- 坐标转换在内存中完成，时间复杂度为常数级，不会成为瓶颈。
+- 坐标转换在内存中完成，时间复杂度为常数级，不会成为瓶颈；
+- 高德默认 provider 使 Mock 链路稳定出图，且体积只有腾讯的约五分之一。
 
 [本节为通用指导，不直接分析具体文件]
 
@@ -365,9 +404,9 @@ Launcher --> Coord
 
 **章节来源**
 - [src/utils/staticMapUrl.js:14-20](file://src/utils/staticMapUrl.js#L14-L20)
-- [src/components/chat/EmbeddedMapCard.vue:67-97](file://src/components/chat/EmbeddedMapCard.vue#L67-L97)
+- [src/components/chat/EmbeddedMapCard.vue:78-101](file://src/components/chat/EmbeddedMapCard.vue#L78-L101)
 
-### 地图标记点位置偏移
+### 高德标记点位置偏移或出图失败
 
 如果标记点出现在错误位置，通常是坐标系不一致导致。请检查：
 
@@ -377,10 +416,21 @@ Launcher --> Coord
 4. 高德与腾讯使用 GCJ-02；
 5. 外部地图唤起前是否经过坐标转换。
 
+如果高德返回 `UNKNOWN_ERROR`（infocode 20003），检查 markers 参数是否保留了 label 字段后的冒号，应写成 `mid,,:${c.lng},${c.lat}`。
+
 **章节来源**
-- [src/utils/staticMapUrl.js:11-12](file://src/utils/staticMapUrl.js#L11-L12)
+- [src/utils/staticMapUrl.js:45-62](file://src/utils/staticMapUrl.js#L45-L62)
 - [src/utils/coordTransform.js:96-115](file://src/utils/coordTransform.js#L96-L115)
-- [src/utils/mapLauncher.js:1-114](file://src/utils/mapLauncher.js#L1-L114)
+- [src/utils/mapLauncher.js:1-303](file://src/utils/mapLauncher.js#L1-L303)
+
+### 高德平台绑定错误
+
+如果高德返回 `USERKEY_PLAT_NOMATCH`（infocode 10009），说明当前 key 绑定的平台不是"Web服务"。一个 key 只能绑定一个平台，JS API、Android、iOS 的 key 调 restapi 都会报这个错，需要新建 Web 服务 key。
+
+**章节来源**
+- [src/utils/staticMapUrl.js:14-20](file://src/utils/staticMapUrl.js#L14-L20)
+- [src/utils/mapLauncher.js:23-30](file://src/utils/mapLauncher.js#L23-L30)
+- [tests/ios-webkit-check.mjs:136-144](file://tests/ios-webkit-check.mjs#L136-L144)
 
 ### 卡片没有显示大头针
 
@@ -391,10 +441,10 @@ Launcher --> Coord
 3. 是否回退到了本地兜底底图；
 4. 图片 error 是否被误判。
 
-**更新** 本地兜底图片现在是实际的样本图片 `map-preview-sample.png`，包含官方红色标记点，因此不需要额外叠加 CSS 标记。
+**更新** 本地兜底图片现在是实际的样本图片 `map-preview-sample-v2.png`，包含官方红色标记点，因此不需要额外叠加 CSS 标记。文件名后缀用于破坏浏览器缓存。
 
 **章节来源**
-- [src/components/chat/EmbeddedMapCard.vue:81-97](file://src/components/chat/EmbeddedMapCard.vue#L81-L97)
+- [src/components/chat/EmbeddedMapCard.vue:67-97](file://src/components/chat/EmbeddedMapCard.vue#L67-L97)
 
 ### 外部地图无法唤起
 
@@ -406,22 +456,29 @@ Launcher --> Coord
 4. H5 环境是否走网页兜底。
 
 **章节来源**
-- [src/utils/mapLauncher.js:1-114](file://src/utils/mapLauncher.js#L1-L114)
+- [src/utils/mapLauncher.js:1-303](file://src/utils/mapLauncher.js#L1-L303)
 
 ### Mock 数据配置问题
 
-Mock 数据中的静态地图配置反映当前的出图服务商状态。腾讯 key 实测只开通了 URI 调起权限时返回 `status 199`，开通 WebServiceAPI 后能真出图但日配额极低（第二次起 `status 121`），且 `600*300&scale=2` 一张约 1.17MB。
+Mock 数据中的静态地图配置反映了当前的高德地图 API 状态。AMAP_KEY 连续六次请求全部出图，同参数体积只有腾讯的 1/5.2（224KB vs 1.17MB），且与 H5 降级链路 `uri.amap.com` 同一家。腾讯 TENCENT_KEY 权限已开但静态图日配额只有 1 次，第二次起返回 status 121（JSON 而非图片），`<image>` 会触发 @error 回退本地兜底底图。
 
-**更新** Mock 已改用高德 Web 服务 key（`STATIC_MAP_OPT.provider = 'amap'`）：同一参数下连续六次出图全部成功，体积降到约 224KB（腾讯的 1/5.2）。本地兜底图就是高德的一次真实出图（站点 A 人民广场，`600*300 scale=2`，中心自带红色大头针），所以配额耗尽与配额重置两种情况下看到的地图内容一致。注意一个高德 key 只能绑定一个平台类型：实测另一把绑给 JS API 的 key 调 `restapi` 返回 `10009 USERKEY_PLAT_NOMATCH`。
+**更新** Mock 数据已切换为 `provider: 'amap'` 与高德 AMAP_KEY，并通过 `buildStaticMapUrl` 生成 `staticMapUrl`。本地兜底图就是那次高德真实出图样例，所以出图成功与回退两种情况下看到的地图风格一致。
 
 **章节来源**
-- [src/mock/demoData.js:440-451](file://src/mock/demoData.js#L440-L451)
+- [src/mock/demoData.js:440-484](file://src/mock/demoData.js#L440-L484)
+
+### 测试套件拦截失效
+
+iOS WebKit 兼容测试脚本会拦截 `restapi.amap.com/v3/staticmap`，并以 `map-preview-sample-v2.png` 作为桩图片。如果静态地图分支检查跳过，通常是因为找不到兜底位图。测试还会模拟 `USERKEY_PLAT_NOMATCH`（infocode 10009）场景，验证出图失败时自动回退本地兜底底图。
+
+**章节来源**
+- [tests/ios-webkit-check.mjs:120-163](file://tests/ios-webkit-check.mjs#L120-L163)
 
 ## 结论
 
-静态地图 URL 构建工具以最小职责完成"坐标 + 参数 → 服务商 URL"的转换，并通过坐标转换工具保证跨服务商坐标系一致性。配合内嵌地图卡片的图片加载回退机制，系统在 Mock、联调、正式三种场景下都能稳定展示地图预览。
+静态地图 URL 构建工具以最小职责完成"坐标 + 参数 → 服务商 URL"的转换，并通过坐标转换工具保证跨服务商坐标系一致性。当前默认服务商已切换为高德，Mock 数据与测试套件同步指向 `restapi.amap.com/v3/staticmap` 端点与高德 Web 服务 key。配合内嵌地图卡片的图片加载回退机制，系统在 Mock、联调、正式三种场景下都能稳定展示地图预览。
 
-**更新** 工具现已能正确处理非图片响应：腾讯 `status 199`（WebServiceAPI 未启用）与 `status 121`（每日配额超限）、高德 `infocode 10009`（key 平台类型不符），都会触发图片 error 事件并自动回退本地底图。本地回退图已从占位符 `map-preview-placeholder.png` 换成官方真实出图样例 `map-preview-sample-v2.png`（含图内红色标记点，因此不再叠加 CSS 标记）。Mock 数据也相应更新以反映当前高德出图配置。
+工具现已增强错误处理逻辑，能够正确处理状态码 199（WebServiceAPI 未启用）、状态码 121（每日配额超限）以及高德 `UNKNOWN_ERROR`（infocode 20003）和 `USERKEY_PLAT_NOMATCH`（infocode 10009）等非图片响应，自动回退到本地地图图片。本地回退图片已从 `map-preview-sample.png` 改为 `map-preview-sample-v2.png`，文件名后缀用于破坏浏览器缓存，该图片包含官方红色标记点，避免重复叠加 CSS 标记。Mock 数据也相应更新为高德 provider 与 AMAP_KEY。
 
 未来如需新增服务商，只需在服务商表中补充 `coordType` 与 `build` 方法，并保持 key、坐标系与外层卡片行为不变即可。
 

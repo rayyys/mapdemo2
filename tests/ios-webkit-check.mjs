@@ -120,7 +120,7 @@ async function canvasBox(page) {
 /** 给静态地图出图分支打桩用的图片体 */
 let pngBody = null
 try {
-	pngBody = await readFile(path.join(distDir, 'static/images/map-preview-sample.png'))
+	pngBody = await readFile(path.join(distDir, 'static/images/map-preview-sample-v2.png'))
 } catch {
 	pngBody = null
 }
@@ -129,14 +129,15 @@ try {
  * 静态地图协议字段的两条分支取证
  * 契约:location.staticMapUrl 由后端调地图官方 WebServiceAPI 生成,markerInImage 告知
  * 图里是否已带钉(带了就不能再叠 CSS 大头针,否则双钉)。
- * 这里用 route 打桩而不是直连官方 API:工程里的腾讯 key 只开了 URI 调起权限,
- * 直连必然返回 status 199 的 JSON,那样只能验到兜底分支,验不到「协议图已带钉」这一条。
+ * 这里仍然用 route 打桩而不是直连官方 API:直连会把入库检查绑到外部网络与
+ * 第三方配额上(腾讯 key 日配额实测只有 1 次),打桩才能让两条分支反复可重现。
+ * 桩拦的是高德 restapi(mock 已切到 provider: amap),响应体用实测拿到的真实格式。
  */
 async function checkStaticMapBranch(ctx, baseUrl, mode) {
 	const page = await ctx.newPage()
-	await page.route('**apis.map.qq.com/ws/staticmap**', route => {
+	await page.route('**restapi.amap.com/v3/staticmap**', route => {
 		if (mode === 'json') {
-			route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: '{"status":199,"message":"此key未开启WebserviceAPI功能"}' })
+			route.fulfill({ status: 200, contentType: 'application/json', body: '{"info":"USERKEY_PLAT_NOMATCH","infocode":"10009","status":"0"}' })
 		} else {
 			route.fulfill({ status: 200, contentType: 'image/png', body: pngBody })
 		}

@@ -59,14 +59,14 @@ const props = defineProps({
 
 /**
  * 本地兜底底图
- * 这张图是腾讯静态地图 WebServiceAPI 的真实出图样例(600*300 scale=2),
+ * 这张图是高德静态地图 WebServiceAPI 的真实出图样例(600*300 scale=2, 224KB),
  * 中心已带官方红色大头针 —— 换图时若换成没有 marker 的底图,
  * 必须同步把下面的 LOCAL_FALLBACK_HAS_MARKER 改成 false,否则定位点会消失。
- * 文件名从 placeholder 改为 sample:既贴合它现在是真实出图,也是强制缓存失效——
- * 静态图响应不带 Cache-Control,浏览器按启发式直接用本地副本,只换内容不换 URL
- * 会让老客户端拿着「无钉旧图 + 已关闭的 CSS 针」显示出一个没有任何标记的地图。
+ * 文件名带 -v2 是强制缓存失效:静态图响应不带 Cache-Control,浏览器按启发式直接用
+ * 本地副本,只换内容不换 URL 会让老客户端拿着「无钉旧图 + 已关闭的 CSS 针」
+ * 显示出一个没有任何标记的地图(v1 为腾讯出图)。
  */
-const LOCAL_FALLBACK = '/static/images/map-preview-sample.png'
+const LOCAL_FALLBACK = '/static/images/map-preview-sample-v2.png'
 const LOCAL_FALLBACK_HAS_MARKER = true
 
 /** 协议图加载失败标记(staticMapUrl 指向出图接口时,key 权限不足会返回 JSON 而非图片) */

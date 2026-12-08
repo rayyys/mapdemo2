@@ -12,11 +12,12 @@
  * 传入 loc 时统一走 transformCoord 转换,避免坐标直接落到错误坐标系而不报错。
  *
  * 权限提醒:静态地图属于 WebServiceAPI,与 URI Scheme 调起是**两种不同的 key 权限**。
- * 两种常见的非图片响应(都是 JSON,body 里带 status,不会抛异常):
- *   `{"status":199}` 未开启 WebServiceAPI 功能;`{"status":121}` 当日调用量达上限。
- * 此时 <image> 触发 @error,前端自动回退本地兜底底图,不影响可用性。
- * 实测补充:`size=600*300&scale=2` 带 markers 出图约 1.17MB(PNG),已接近卡片
- * 在 3x 屏上的实际像素需求,再往下缩会糊;若要省流量优先降 scale 而不是降 size。
+ * 常见的三种非图片响应都是 HTTP 200 + JSON(前端靠 <image> 的 @error 感知,不会报错):
+ *   腾讯 `{"status":199}` 未开 WebServiceAPI 功能;`{"status":121}` 当日调用量达上限
+ *   高德 `{"infocode":"10009"}` USERKEY_PLAT_NOMATCH —— key 绑定的平台不是「Web服务」
+ *   (一个 key 只能绑一个平台,JS API/Android/iOS 的 key 调 restapi 都是这个错,得新建 Web服务 key)
+ * 实测补充:`size=600*300&scale=2` 带 markers 出图,高德约 224KB,腾讯约 1.17MB(相差 5.2 倍),
+ * 均已接近 319px 卡片在 3x 屏上的实际像素需求,再往下缩会糊;若要省流量优先降 scale 而不是降 size。
  */
 import { transformCoord } from './coordTransform.js'
 
@@ -43,13 +44,16 @@ const PROVIDERS = {
 	},
 	/**
 	 * 高德 静态地图 v3
-	 * location 是 `lng,lat` 顺序(与腾讯的 `lat,lng` 相反,最易写错),
-	 * markers 形如 `mid,,A:lng,lat`,size 同样为 `宽*高`
+	 * location 是 `lng,lat` 顺序(与腾讯的 `lat,lng` 相反,最易写错)
+	 * markers 格式为 `size,color,label:lng,lat`,**冒号不能省**:
+	 * 实测 `mid,,121.47,31.23`(无冒号)与 `121.47,31.23` 都被拒为
+	 * `{"info":"UNKNOWN_ERROR","infocode":"20003"}`,而 `mid,,:lng,lat`(标签留空但保留冒号)
+	 * 正常出图且针上不带字母;写成 `mid,,A:` 会把字母 A 画进针里,多站点会穿帮
 	 */
 	amap: {
 		coordType: 'GCJ-02',
 		build(loc, c, opt) {
-			const marker = encodeURIComponent(`mid,,A:${c.lng},${c.lat}`)
+			const marker = encodeURIComponent(`mid,,:${c.lng},${c.lat}`)
 			return (
 				`https://restapi.amap.com/v3/staticmap?location=${c.lng},${c.lat}` +
 				`&zoom=${opt.zoom}&size=${opt.width}*${opt.height}&scale=${opt.scale}&markers=${marker}&key=${opt.key}`

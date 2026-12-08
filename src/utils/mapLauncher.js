@@ -15,9 +15,19 @@ import { transformCoord } from './coordTransform.js'
  * 腾讯地图开发者 key(使用腾讯地图前必须填写)
  * 腾讯 URI 调起的 referer 要求是 lbs.qq.com 申请的开发者 key,填应用名会唤起但不定位
  * 导出原因:静态地图 Mock 也复用同一个 key,避免同一凭据在多个文件里各写一份
- * 注意:该 key 目前只开了 URI 调起权限,调 WebServiceAPI 静态图会返回 status 199
+ * 实测现状:该 key 已开通 WebServiceAPI 能真出图,但静态图日配额只有 1 次,
+ * 第二次起返回 status 121,因此 Demo 实际大多走本地兜底底图
  */
 export const TENCENT_KEY = 'B4SBZ-3B463-T5Z3L-R4A4H-MAD6T-RIFYB'
+
+/**
+ * 高德 Web服务 key(仅用于静态地图出图;唤起高德 App 的 URI 不需要 key)
+ * 必须是「服务平台 = Web服务」的 key:实测另一个绑给 JS API 的 key 调 restapi
+ * 会返回 infocode 10009 USERKEY_PLAT_NOMATCH,而本 key 连续六次出图全部成功
+ * 与腾讯同一参数(`600*300&scale=2`)相比体积降 5.2 倍(224KB vs 1.17MB)
+ * 正式接入后端后该 key 与 TENCENT_KEY 都应从前端包中删除(web 服务凭据不该下发到客户端)
+ */
+export const AMAP_KEY = '88d2f0c048fe181c6227529318a6cd40'
 
 /** 唤起模式:查看位置 / 导航(路线规划) */
 const MODE_VIEW = 'view'

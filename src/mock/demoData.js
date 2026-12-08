@@ -6,7 +6,7 @@
  * 所有 Mock 数据与未来真实后端共用同一套协议结构。
  */
 import { buildStaticMapUrl } from '../utils/staticMapUrl.js'
-import { TENCENT_KEY } from '../utils/mapLauncher.js'
+import { AMAP_KEY } from '../utils/mapLauncher.js'
 
 /** 历史订单大类汇总(第 0 层),类目 A/B 支持下钻 */
 export const orderSummaryChart = {
@@ -442,13 +442,15 @@ export const regionMarkdown = [
  * location block 的 staticMapUrl,前端不持有 key、不参与出图。
  * Mock 复用同一套 URL 规则,目的是让「协议带图」与「协议无图走本地兜底」两条分支
  * 在 Demo 里都真能跑到,而不是永远只显示占位位图。
- * 已知现状:TENCENT_KEY 已开通 WebServiceAPI 权限并能真出图,但日配额只有 1 次
- * (第二次起返回 status 121 「每日调用量已达到上限」,且返回的是 JSON 而非图片),
- * 于是 <image> 触发 @error 自动回退本地兜底底图。本地兜底图就是那次唯一成功调用
- * 拿到的官方真图(站点 A 人民广场,600*300 scale=2),所以配额耗尽与配额重置两种情
- * 况下看到的地图内容是一致的。
+ * 出图服务商选型(已实测对比两家):
+ *   高德 AMAP_KEY 连续六次请求全部出图,同参数体积只有腾讯的 1/5.2(224KB vs 1.17MB),
+ *   且与 H5 降级链路(uri.amap.com)同一家;
+ *   腾讯 TENCENT_KEY 权限已开但静态图日配额只有 1 次,第二次起返回 status 121
+ *   (JSON 而非图片),<image> 会触发 @error 回退本地兜底底图。
+ * 本地兜底底图就是用同一个高德 key 拉下来的真实出图样例,所以出图成功与回退
+ * 两种情况下看到的地图风格一致。
  */
-const STATIC_MAP_OPT = { provider: 'tencent', key: TENCENT_KEY, zoom: 14, width: 600, height: 300, scale: 2 }
+const STATIC_MAP_OPT = { provider: 'amap', key: AMAP_KEY, zoom: 14, width: 600, height: 300, scale: 2 }
 
 /** 站点原始信息(不含出图结果,coordType: GCJ-02) */
 const SITES = [

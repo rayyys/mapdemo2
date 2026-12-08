@@ -30,7 +30,7 @@
 src/
 ├── static/
 │   └── images/
-│       └── map-preview-sample.png    # 静态地图预览底图样例（腾讯静态图 API 真实出图，中心自带定位针）
+│       └── map-preview-sample-v2.png # 静态地图预览底图样例（高德静态图 API 真实出图，中心自带定位针）
 ├── pages/
 │   └── chat/
 │       └── index.vue                   # 类 Gemini 对话主页面（消息流、底部输入框、快捷提问、锚定时间配置）
@@ -192,7 +192,7 @@ src/
 1. **静态地图预览卡片实现（`components/chat/EmbeddedMapCard.vue`）**：
    * **禁止使用原生 `<map>`**：卡片完全由普通视图组件（`<view>` + `<image>`）构建，彻底规避滚动卡顿、手势冲突与原生层级穿透遮挡问题。
    * **视觉结构**：
-     * **上半区（地图预览区，固定宽高比约 `16:9`）**：优先加载协议中的 `staticMapUrl`（由后端 Agent 调用高德/腾讯静态地图 API 按经纬度实时出图）；若 `staticMapUrl` 为空或加载失败（含离线 Demo 阶段），自动回退展示本地底图样例 `static/images/map-preview-sample.png`。定位大头针只在当前底图里没有钉时叠加（后端图用 `markerInImage` 声明，本地样例图自带官方针），站点名称悬浮标签始终展示。
+     * **上半区（地图预览区，固定宽高比约 `16:9`）**：优先加载协议中的 `staticMapUrl`（由后端 Agent 调用高德/腾讯静态地图 API 按经纬度实时出图）；若 `staticMapUrl` 为空或加载失败（含离线 Demo 阶段），自动回退展示本地底图样例 `static/images/map-preview-sample-v2.png`。定位大头针只在当前底图里没有钉时叠加（后端图用 `markerInImage` 声明，本地样例图自带官方针），站点名称悬浮标签始终展示。
      * **下半区（站点信息与引导栏）**：左侧展示站点名称与详细地址（超长省略），右侧展示醒目的“去导航”图标与箭头提示。
    * **交互热区**：**整个卡片作为单一点击热区**，点击后直接调用 `mapLauncher.openExternalMap(location)` 唤起外部地图 App，并附带轻微点击按压反馈。
 2. **坐标系转换（`utils/coordTransform.js`）**：

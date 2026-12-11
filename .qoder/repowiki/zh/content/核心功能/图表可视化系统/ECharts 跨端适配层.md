@@ -12,10 +12,10 @@
 
 ## 更新摘要
 **变更内容**   
-- **H5/小程序自动 resize 启用**：`UniEcharts` 组件新增 `:autoresize="true"`，容器尺寸变化时自动触发图表自适应；
-- **点击日志 JSON 序列化错误修复**：`handleChartClick` 不再对完整 params 执行 `JSON.stringify`，改为白名单字段对象打印，避免 zrender 显示树循环引用导致的异常中断点击下钻；
-- **App 端实例复用与触摸交互优化**：renderjs 侧点击事件处理保持 plus.storage 主通道 + callMethod 备用通道双通道机制，计数信箱顺序写入保障数据同步性；
-- **性能增强保持不变**：轮询间隔 70ms、计数信箱 IPC 优化、全局轮询器共享等策略继续生效。
+- **API重构**：`EChartWrapper`组件暴露`dispatchChartClick`方法替代`handleChartClick`，实现统一的去重派发逻辑；
+- **App端点击去重**：在`dispatchChartClick`中实现基于`ts + dataIndex + name`的点击去重机制，防止双通道重复派发；
+- **移除未使用属性**：删除了`loading`属性和相关的`onLoadingChange`处理器，简化组件接口；
+- **双通道统一派发口**：确保H5/小程序和App端都通过同一个去重方法派发点击事件，避免重复处理。
 
 ## 目录
 
@@ -37,14 +37,14 @@
 - 在 App 端，使用 `renderjs` 视图层直连真实 DOM Canvas，规避逻辑层 Canvas 上下文"指令缓冲"导致的空白问题；
 - 以"替换 option 引用 + notMerge 整体重设"的方式驱动数据更新；
 - 将点击事件从视图层回调到逻辑层，采用基于 plus.storage 的 mailbox 模式，确保生产包环境下事件稳定传递；
-- 提供尺寸自适应、加载态同步、实例生命周期管理与内存泄漏防护策略；
+- 提供尺寸自适应、实例生命周期管理与内存泄漏防护策略；
 - 优化的轮询间隔(70ms)和计数信箱机制，显著减少同步存储IPC调用开销。
 
-该适配层位于图表卡片容器之下，向上暴露统一的 `option`、`height`、`loading` 与 `item-click` 契约，向下屏蔽三端差异。
+该适配层位于图表卡片容器之下，向上暴露统一的 `option`、`height` 与 `item-click` 契约，向下屏蔽三端差异。
 
 **章节来源**
-- [EChartWrapper.vue:1-15](file://src/components/chart/EChartWrapper.vue#L1-L15)
-- [EChartWrapper.vue:16-47](file://src/components/chart/EChartWrapper.vue#L16-L47)
+- [EChartWrapper.vue:1-24](file://src/components/chart/EChartWrapper.vue#L1-L24)
+- [EChartWrapper.vue:25-53](file://src/components/chart/EChartWrapper.vue#L25-L53)
 - [package.json:57-60](file://package.json#L57-L60)
 
 ## 项目结构
@@ -74,17 +74,17 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 ```
 
 **图示来源**
-- [EChartWrapper.vue:16-47](file://src/components/chart/EChartWrapper.vue#L16-L47)
-- [DrillChartCard.vue:46-58](file://src/components/chart/DrillChartCard.vue#L46-L58)
+- [EChartWrapper.vue:25-53](file://src/components/chart/EChartWrapper.vue#L25-L53)
+- [DrillChartCard.vue:53-58](file://src/components/chart/DrillChartCard.vue#L53-L58)
 - [useChartDrillDown.js:15-99](file://src/composables/useChartDrillDown.js#L15-L99)
-- [clickMailbox.js:1-107](file://src/utils/clickMailbox.js#L1-L107)
+- [clickMailbox.js:1-111](file://src/utils/clickMailbox.js#L1-L111)
 - [vite.config.js:1-9](file://vite.config.js#L1-L9)
 
 **章节来源**
-- [DrillChartCard.vue:1-78](file://src/components/chart/DrillChartCard.vue#L1-L78)
-- [EChartWrapper.vue:1-47](file://src/components/chart/EChartWrapper.vue#L1-L47)
+- [DrillChartCard.vue:1-81](file://src/components/chart/DrillChartCard.vue#L1-L81)
+- [EChartWrapper.vue:1-353](file://src/components/chart/EChartWrapper.vue#L1-L353)
 - [useChartDrillDown.js:1-100](file://src/composables/useChartDrillDown.js#L1-L100)
-- [clickMailbox.js:1-107](file://src/utils/clickMailbox.js#L1-L107)
+- [clickMailbox.js:1-111](file://src/utils/clickMailbox.js#L1-L111)
 - [vite.config.js:1-25](file://vite.config.js#L1-L25)
 - [package.json:40-62](file://package.json#L40-62)
 
@@ -94,19 +94,20 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 
 `EChartWrapper` 是跨端适配的核心。它根据是否处于 App 环境，分别渲染：
 
-- H5/小程序：使用 `UniEcharts` 组件，传入 `option`、`update-options`、`support-hover`、`loading`、`loading-options`、`custom-style`、`:autoresize="true"`，并在 `inited` 后重新应用一次 `option`，防止初始化竞态；
-- App：渲染一个宿主 `view`，通过 `canvas-id-bridge`、`option`、`loading-flag` 与 `change:*` 桥接到 `renderModule`，由 `renderjs` 创建真实 DOM Canvas 并直接调用 `echarts.init`。
+- H5/小程序：使用 `UniEcharts` 组件，传入 `option`、`update-options`、`support-hover`、`custom-style`、`:autoresize="true"`，并在 `inited` 后重新应用一次 `option`，防止初始化竞态；
+- App：渲染一个宿主 `view`，通过 `canvas-id-bridge`、`option` 与 `change:*` 桥接到 `renderModule`，由 `renderjs` 创建真实 DOM Canvas 并直接调用 `echarts.init`。
 
 **性能优化**：新增了基于 storage 的 mailbox 事件传递机制，通过 `data-owner-uid` 属性传递组件 UID，并使用 `fixOwnerBridge` 方法修复 `$ownerInstance` 引用问题作为开发环境兜底。主通道使用 `plus.storage` 信箱进行事件传递，确保生产包环境下事件稳定可靠。**关键改进**：在更新序列计数器前先写入payload数据，确保数据同步性。
 
-组件对外暴露 `option`、`height`、`loading` 三个属性，以及 `item-click` 事件。App 端通过订阅 clickMailbox 接收点击参数，再由父组件消费。
+组件对外暴露 `option`、`height` 两个属性，以及 `item-click` 事件。App 端通过订阅 clickMailbox 接收点击参数，再由父组件消费。
+
+**重要更新**：组件现在暴露 `dispatchChartClick` 方法（在App端）或 `handleChartClick` 方法（在H5/小程序端），统一了点击事件的派发逻辑，实现了跨平台的点击去重处理。
 
 ```mermaid
 classDiagram
 class EChartWrapper {
 +Object option
 +Number height
-+Boolean loading
 +String ownerUid
 +handleInited()
 +handleChartClick(params)
@@ -114,7 +115,6 @@ class EChartWrapper {
 +onCanvasIdBridge(id)
 +onOptionChange(option)
 +syncSize()
-+onLoadingChange(loading)
 +tryInit()
 +retry()
 }
@@ -145,24 +145,23 @@ class OwnerBridge {
 +el.__ownerId
 +ownerVm.$vm.ownerId
 }
-DrillChartCard --> EChartWrapper : "传入 option / height / loading"
+DrillChartCard --> EChartWrapper : "传入 option / height"
 EChartWrapper --> ClickMailbox : "订阅/取消订阅"
 EChartWrapper --> useChartDrillDown : "item-click 触发下钻"
 EChartWrapper --> OwnerBridge : "owner 实例修复"
 ```
 
 **图示来源**
-- [EChartWrapper.vue:57-105](file://src/components/chart/EChartWrapper.vue#L57-L105)
-- [EChartWrapper.vue:107-271](file://src/components/chart/EChartWrapper.vue#L107-L271)
-- [DrillChartCard.vue:115-187](file://src/components/chart/DrillChartCard.vue#L115-L187)
-- [DrillChartCard.vue:207-224](file://src/components/chart/DrillChartCard.vue#L207-L224)
+- [EChartWrapper.vue:66-71](file://src/components/chart/EChartWrapper.vue#L66-L71)
+- [EChartWrapper.vue:109-155](file://src/components/chart/EChartWrapper.vue#L109-L155)
+- [DrillChartCard.vue:250-267](file://src/components/chart/DrillChartCard.vue#L250-L267)
 - [useChartDrillDown.js:15-99](file://src/composables/useChartDrillDown.js#L15-L99)
-- [clickMailbox.js:58-107](file://src/utils/clickMailbox.js#L58-L107)
+- [clickMailbox.js:86-111](file://src/utils/clickMailbox.js#L86-L111)
 
 **章节来源**
-- [EChartWrapper.vue:16-47](file://src/components/chart/EChartWrapper.vue#L16-L47)
-- [EChartWrapper.vue:49-105](file://src/components/chart/EChartWrapper.vue#L49-L105)
-- [EChartWrapper.vue:107-271](file://src/components/chart/EChartWrapper.vue#L107-L271)
+- [EChartWrapper.vue:25-53](file://src/components/chart/EChartWrapper.vue#L25-L53)
+- [EChartWrapper.vue:66-71](file://src/components/chart/EChartWrapper.vue#L66-L71)
+- [EChartWrapper.vue:109-155](file://src/components/chart/EChartWrapper.vue#L109-L155)
 
 ### DrillChartCard：图表卡片与下钻入口
 
@@ -176,10 +175,9 @@ EChartWrapper --> OwnerBridge : "owner 实例修复"
 它不直接操作图表实例，而是通过 `EChartWrapper` 的 `option` 与 `item-click` 完成渲染与交互。
 
 **章节来源**
-- [DrillChartCard.vue:1-78](file://src/components/chart/DrillChartCard.vue#L1-L78)
-- [DrillChartCard.vue:80-110](file://src/components/chart/DrillChartCard.vue#L80-L110)
-- [DrillChartCard.vue:115-187](file://src/components/chart/DrillChartCard.vue#L115-L187)
-- [DrillChartCard.vue:189-236](file://src/components/chart/DrillChartCard.vue#L189-L236)
+- [DrillChartCard.vue:1-81](file://src/components/chart/DrillChartCard.vue#L1-L81)
+- [DrillChartCard.vue:149-230](file://src/components/chart/DrillChartCard.vue#L149-L230)
+- [DrillChartCard.vue:250-267](file://src/components/chart/DrillChartCard.vue#L250-L267)
 
 ### useChartDrillDown：下钻状态机
 
@@ -207,7 +205,7 @@ EChartWrapper --> OwnerBridge : "owner 实例修复"
 - 支持多图表实例共享同一轮询器，提升性能。
 
 **章节来源**
-- [clickMailbox.js:1-107](file://src/utils/clickMailbox.js#L1-L107)
+- [clickMailbox.js:1-111](file://src/utils/clickMailbox.js#L1-L111)
 
 ## 架构总览
 
@@ -222,17 +220,17 @@ participant Render as "renderjs"
 participant Mailbox as "clickMailbox"
 participant Storage as "plus.storage"
 participant Engine as "echarts"
-Parent->>Wrapper : "传入 option / height / loading"
+Parent->>Wrapper : "传入 option / height"
 alt "H5/小程序"
-Wrapper->>Bridge : "绑定 option / update-options / loading / autoresize"
+Wrapper->>Bridge : "绑定 option / update-options / autoresize"
 Bridge-->>Wrapper : "inited"
 Wrapper->>Bridge : "setOption(option, notMerge)"
 Bridge->>Engine : "渲染图表"
 Engine-->>Bridge : "click params"
 Bridge-->>Wrapper : "click params"
-Wrapper-->>Parent : "emit item-click"
+Wrapper-->>Parent : "emit item-click (handleChartClick)"
 else "App"
-Wrapper->>Render : "canvas-id-bridge / option / loading-flag / data-owner-uid"
+Wrapper->>Render : "canvas-id-bridge / option / data-owner-uid"
 Render->>Render : "fixOwnerBridge(ownerVm, instanceVm)"
 Render->>Engine : "init(canvas, width, height, dpr)"
 Render->>Engine : "setOption(option, notMerge)"
@@ -243,17 +241,17 @@ Storage-->>Mailbox : "轮询读取 (70ms间隔)"
 Mailbox->>Mailbox : "检查计数变化"
 Mailbox->>Wrapper : "dispatchChartClick(params)"
 Wrapper->>Wrapper : "去重检查 (ts_dataIndex_name)"
+Wrapper->>Wrapper : "handleChartClick(params)"
 Wrapper-->>Parent : "emit item-click"
 Note over Render,Wrapper : 备用通道 : callMethod (仅dev环境)
 end
 ```
 
 **图示来源**
-- [EChartWrapper.vue:16-47](file://src/components/chart/EChartWrapper.vue#L16-L47)
-- [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
-- [EChartWrapper.vue:136-198](file://src/components/chart/EChartWrapper.vue#L136-L198)
-- [EChartWrapper.vue:244-260](file://src/components/chart/EChartWrapper.vue#L244-L260)
-- [clickMailbox.js:24-51](file://src/utils/clickMailbox.js#L24-L51)
+- [EChartWrapper.vue:25-53](file://src/components/chart/EChartWrapper.vue#L25-L53)
+- [EChartWrapper.vue:109-155](file://src/components/chart/EChartWrapper.vue#L109-L155)
+- [EChartWrapper.vue:166-337](file://src/components/chart/EChartWrapper.vue#L166-L337)
+- [clickMailbox.js:70-79](file://src/utils/clickMailbox.js#L70-L79)
 
 ## 关键组件详解
 
@@ -262,13 +260,13 @@ end
 模板中使用 `#ifndef APP-PLUS` 与 `#ifdef APP-PLUS` 进行条件编译：
 
 - H5/小程序：渲染 `UniEcharts`，并通过 `provideEcharts(echarts)` 显式注入 echarts 实例，同时启用 `:autoresize="true"` 自动尺寸适应；
-- App：渲染宿主 `view`，通过 `change:*` 桥接 `canvasId`、`option`、`loading` 到 `renderjs`，同时传递 `data-owner-uid` 用于 owner 实例修复。
+- App：渲染宿主 `view`，通过 `change:*` 桥接 `canvasId`、`option` 到 `renderjs`，同时传递 `data-owner-uid` 用于 owner 实例修复。
 
 这种设计使同一份组件在三端共享相同 API，同时隐藏底层差异。
 
 **章节来源**
-- [EChartWrapper.vue:16-47](file://src/components/chart/EChartWrapper.vue#L16-L47)
-- [EChartWrapper.vue:49-67](file://src/components/chart/EChartWrapper.vue#L49-L67)
+- [EChartWrapper.vue:25-53](file://src/components/chart/EChartWrapper.vue#L25-L53)
+- [EChartWrapper.vue:75-87](file://src/components/chart/EChartWrapper.vue#L75-L87)
 
 ### renderjs 视图层编程
 
@@ -280,7 +278,6 @@ end
 - `onCanvasIdBridge` 接收宿主 id 并尝试初始化，同时调用 `fixOwnerBridge`；
 - `onOptionChange` 缓存 `pendingOption`，实例就绪后 `notMerge` 整体重设；
 - `syncSize` 监听容器尺寸变化并调用 `resize`；
-- `onLoadingChange` 同步 `showLoading` / `hideLoading`；
 - `tryInit` 创建 canvas、计算宽高与 dpr、`echarts.init`、`setOption`、绑定 click 事件；
 - `retry` 延迟重试，最多重试固定次数。
 
@@ -305,7 +302,6 @@ InitChart --> SetOption["setOption(notMerge)"]
 SetOption --> BindClick["绑定 click 事件"]
 BindClick --> FixOwner["fixOwnerBridge() (回退处理)"]
 FixOwner --> End
-Retry --> TryInit
 subgraph ClickEvent["点击事件处理"]
 ChartClick["echarts click"] --> Payload["构造payload对象"]
 Payload --> WriteStorage["写入plus.storage (payload)"]
@@ -316,11 +312,10 @@ end
 ```
 
 **图示来源**
-- [EChartWrapper.vue:107-121](file://src/components/chart/EChartWrapper.vue#L107-L121)
-- [EChartWrapper.vue:123-162](file://src/components/chart/EChartWrapper.vue#L123-L162)
-- [EChartWrapper.vue:163-223](file://src/components/chart/EChartWrapper.vue#L163-L223)
-- [EChartWrapper.vue:224-229](file://src/components/chart/EChartWrapper.vue#L224-L229)
-- [EChartWrapper.vue:269-299](file://src/components/chart/EChartWrapper.vue#L269-L299)
+- [EChartWrapper.vue:166-191](file://src/components/chart/EChartWrapper.vue#L166-L191)
+- [EChartWrapper.vue:193-212](file://src/components/chart/EChartWrapper.vue#L193-L212)
+- [EChartWrapper.vue:214-225](file://src/components/chart/EChartWrapper.vue#L214-L225)
+- [EChartWrapper.vue:249-334](file://src/components/chart/EChartWrapper.vue#L249-L334)
 
 ### 图表实例生命周期管理
 
@@ -329,9 +324,9 @@ end
 - 组件卸载钩子仅清空引用，具体 dispose 交由各渲染通道内部处理。
 
 **章节来源**
-- [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
-- [EChartWrapper.vue:102-105](file://src/components/chart/EChartWrapper.vue#L102-L105)
-- [EChartWrapper.vue:107-121](file://src/components/chart/EChartWrapper.vue#L107-L121)
+- [EChartWrapper.vue:81-87](file://src/components/chart/EChartWrapper.vue#L81-L87)
+- [EChartWrapper.vue:157-162](file://src/components/chart/EChartWrapper.vue#L157-L162)
+- [EChartWrapper.vue:166-191](file://src/components/chart/EChartWrapper.vue#L166-L191)
 
 ### 数据更新机制
 
@@ -344,14 +339,14 @@ end
 这种方式避免增量合并带来的状态污染，适合层级切换场景。
 
 **章节来源**
-- [EChartWrapper.vue:17-27](file://src/components/chart/EChartWrapper.vue#L17-L27)
-- [EChartWrapper.vue:71-76](file://src/components/chart/EChartWrapper.vue#L71-L76)
-- [EChartWrapper.vue:128-140](file://src/components/chart/EChartWrapper.vue#L128-L140)
-- [DrillChartCard.vue:115-187](file://src/components/chart/DrillChartCard.vue#L115-L187)
+- [EChartWrapper.vue:28-37](file://src/components/chart/EChartWrapper.vue#L28-L37)
+- [EChartWrapper.vue:81-87](file://src/components/chart/EChartWrapper.vue#L81-L87)
+- [EChartWrapper.vue:199-212](file://src/components/chart/EChartWrapper.vue#L199-L212)
+- [DrillChartCard.vue:149-230](file://src/components/chart/DrillChartCard.vue#L149-L230)
 
 ### 事件传递方案
 
-**性能优化**：点击事件在不同通道中的传递路径已完全重构：
+**重要更新**：点击事件在不同通道中的传递路径已完全重构，实现了统一的去重派发机制：
 
 - H5/小程序：`UniEcharts` 触发 `@click`，`handleChartClick` 上抛 `item-click`；
 - App：**主通道** `renderjs` 中将点击参数写入 `plus.storage`，**然后更新计数信箱**，通过 `clickMailbox` 模块轮询消费（70ms间隔），再调用 `dispatchChartClick` 进行去重处理后上抛 `item-click`；**备用通道**保留原有的 `$ownerInstance.callMethod` 作为开发环境兜底。
@@ -381,6 +376,7 @@ Storage-->>Mailbox : "轮询读取 (70ms)"
 Mailbox->>Mailbox : "检查计数变化"
 Mailbox->>Wrapper : "dispatchChartClick(params)"
 Wrapper->>Wrapper : "去重检查"
+Wrapper->>Wrapper : "handleChartClick(params)"
 Wrapper->>Card : "emit item-click"
 Card->>Card : "判断图表类型"
 alt "折线图"
@@ -392,19 +388,17 @@ end
 ```
 
 **图示来源**
-- [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
-- [EChartWrapper.vue:112-118](file://src/components/chart/EChartWrapper.vue#L112-L118)
-- [EChartWrapper.vue:269-299](file://src/components/chart/EChartWrapper.vue#L269-L299)
-- [clickMailbox.js:24-51](file://src/utils/clickMailbox.js#L24-L51)
-- [DrillChartCard.vue:207-224](file://src/components/chart/DrillChartCard.vue#L207-L224)
+- [EChartWrapper.vue:109-155](file://src/components/chart/EChartWrapper.vue#L109-L155)
+- [EChartWrapper.vue:294-327](file://src/components/chart/EChartWrapper.vue#L294-L327)
+- [clickMailbox.js:70-79](file://src/utils/clickMailbox.js#L70-L79)
+- [DrillChartCard.vue:250-267](file://src/components/chart/DrillChartCard.vue#L250-L267)
 - [useChartDrillDown.js:36-76](file://src/composables/useChartDrillDown.js#L36-L76)
 
 **章节来源**
-- [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
-- [EChartWrapper.vue:112-118](file://src/components/chart/EChartWrapper.vue#L112-L118)
-- [EChartWrapper.vue:269-299](file://src/components/chart/EChartWrapper.vue#L269-L299)
-- [clickMailbox.js:24-51](file://src/utils/clickMailbox.js#L24-L51)
-- [DrillChartCard.vue:207-224](file://src/components/chart/DrillChartCard.vue#L207-L224)
+- [EChartWrapper.vue:109-155](file://src/components/chart/EChartWrapper.vue#L109-L155)
+- [EChartWrapper.vue:294-327](file://src/components/chart/EChartWrapper.vue#L294-L327)
+- [clickMailbox.js:70-79](file://src/utils/clickMailbox.js#L70-L79)
+- [DrillChartCard.vue:250-267](file://src/components/chart/DrillChartCard.vue#L250-L267)
 
 ### 跨端兼容性配置示例
 
@@ -419,9 +413,9 @@ end
 - [package.json:57-60](file://package.json#L57-L60)
 - [vite.config.js:1-9](file://vite.config.js#L1-L9)
 - [vite.config.js:10-14](file://vite.config.js#L10-L14)
-- [EChartWrapper.vue:1-15](file://src/components/chart/EChartWrapper.vue#L1-L15)
-- [DrillChartCard.vue:152-155](file://src/components/chart/DrillChartCard.vue#L152-L155)
-- [clickMailbox.js:1-107](file://src/utils/clickMailbox.js#L1-L107)
+- [EChartWrapper.vue:1-24](file://src/components/chart/EChartWrapper.vue#L1-L24)
+- [DrillChartCard.vue:190-229](file://src/components/chart/DrillChartCard.vue#L190-L229)
+- [clickMailbox.js:1-111](file://src/utils/clickMailbox.js#L1-L111)
 
 ## 依赖关系分析
 
@@ -444,30 +438,30 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 **图示来源**
 - [package.json:57-60](file://package.json#L57-L60)
 - [vite.config.js:1-9](file://vite.config.js#L1-L9)
-- [DrillChartCard.vue:46-58](file://src/components/chart/DrillChartCard.vue#L46-L58)
-- [EChartWrapper.vue:49-55](file://src/components/chart/EChartWrapper.vue#L49-L55)
-- [EChartWrapper.vue:107-109](file://src/components/chart/EChartWrapper.vue#L107-L109)
-- [clickMailbox.js:1-107](file://src/utils/clickMailbox.js#L1-L107)
+- [DrillChartCard.vue:53-58](file://src/components/chart/DrillChartCard.vue#L53-L58)
+- [EChartWrapper.vue:60-64](file://src/components/chart/EChartWrapper.vue#L60-L64)
+- [EChartWrapper.vue:166-167](file://src/components/chart/EChartWrapper.vue#L166-L167)
+- [clickMailbox.js:1-111](file://src/utils/clickMailbox.js#L1-L111)
 
 **章节来源**
 - [package.json:40-62](file://package.json#L40-62)
 - [vite.config.js:1-25](file://vite.config.js#L1-L25)
-- [DrillChartCard.vue:80-110](file://src/components/chart/DrillChartCard.vue#L80-L110)
-- [EChartWrapper.vue:49-105](file://src/components/chart/EChartWrapper.vue#L49-L105)
-- [clickMailbox.js:1-107](file://src/utils/clickMailbox.js#L1-L107)
+- [DrillChartCard.vue:83-110](file://src/components/chart/DrillChartCard.vue#L83-L110)
+- [EChartWrapper.vue:55-87](file://src/components/chart/EChartWrapper.vue#L55-L87)
+- [clickMailbox.js:1-111](file://src/utils/clickMailbox.js#L1-L111)
 
 ## 性能与内存优化
 
 ### 尺寸自适应
 
-- H5/小程序：通过 `custom-style="width: 100%; height: 100%;"` 与容器高度属性控制，**新增 `:autoresize="true"` 自动响应容器尺寸变化**；
+- H5/小程序：通过 `custom-style="width: 100%; height: 100%;"` 与容器高度属性控制，`:autoresize="true"` 自动响应容器尺寸变化；
 - App：`syncSize` 读取宿主 `clientWidth/clientHeight`，仅在尺寸变化时调用 `resize`，避免重复渲染；
 - 初始化前检查宽高有效性，小于阈值则延迟重试，防止以 0 尺寸 init 导致空白图。
 
 **章节来源**
-- [EChartWrapper.vue:23-24](file://src/components/chart/EChartWrapper.vue#L23-L24)
-- [EChartWrapper.vue:156-167](file://src/components/chart/EChartWrapper.vue#L156-L167)
-- [EChartWrapper.vue:221-224](file://src/components/chart/EChartWrapper.vue#L221-L224)
+- [EChartWrapper.vue:33-34](file://src/components/chart/EChartWrapper.vue#L33-L34)
+- [EChartWrapper.vue:214-225](file://src/components/chart/EChartWrapper.vue#L214-L225)
+- [EChartWrapper.vue:329-334](file://src/components/chart/EChartWrapper.vue#L329-L334)
 
 ### 内存泄漏防护
 
@@ -478,10 +472,10 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - **优化**：`clickMailbox` 模块在最后一个订阅者退出时自动停止轮询定时器，避免内存泄漏。
 
 **章节来源**
-- [EChartWrapper.vue:102-105](file://src/components/chart/EChartWrapper.vue#L102-L105)
-- [EChartWrapper.vue:128-133](file://src/components/chart/EChartWrapper.vue#L128-L133)
-- [EChartWrapper.vue:263-267](file://src/components/chart/EChartWrapper.vue#L263-267)
-- [clickMailbox.js:100-107](file://src/utils/clickMailbox.js#L100-L107)
+- [EChartWrapper.vue:157-162](file://src/components/chart/EChartWrapper.vue#L157-L162)
+- [EChartWrapper.vue:186-191](file://src/components/chart/EChartWrapper.vue#L186-L191)
+- [EChartWrapper.vue:329-334](file://src/components/chart/EChartWrapper.vue#L329-L334)
+- [clickMailbox.js:104-111](file://src/utils/clickMailbox.js#L104-L111)
 
 ### 渲染性能调优
 
@@ -493,12 +487,12 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - **全局轮询定时器共享**，多图表实例共用同一轮询器，减少定时器开销。
 
 **章节来源**
-- [EChartWrapper.vue:17-27](file://src/components/chart/EChartWrapper.vue#L17-L27)
-- [EChartWrapper.vue:229-235](file://src/components/chart/EChartWrapper.vue#L229-L235)
-- [EChartWrapper.vue:112-118](file://src/components/chart/EChartWrapper.vue#L112-L118)
-- [DrillChartCard.vue:138-140](file://src/components/chart/DrillChartCard.vue#L138-140)
-- [DrillChartCard.vue:171-185](file://src/components/chart/DrillChartCard.vue#L171-185)
-- [clickMailbox.js:20-22](file://src/utils/clickMailbox.js#L20-L22)
+- [EChartWrapper.vue:31-32](file://src/components/chart/EChartWrapper.vue#L31-L32)
+- [EChartWrapper.vue:279-285](file://src/components/chart/EChartWrapper.vue#L279-L285)
+- [EChartWrapper.vue:130-136](file://src/components/chart/EChartWrapper.vue#L130-L136)
+- [DrillChartCard.vue:176-177](file://src/components/chart/DrillChartCard.vue#L176-L177)
+- [DrillChartCard.vue:213-229](file://src/components/chart/DrillChartCard.vue#L213-L229)
+- [clickMailbox.js:32-35](file://src/utils/clickMailbox.js#L32-L35)
 
 ### 计数信箱机制
 
@@ -511,10 +505,10 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - **容错机制**：如果计数通道不可用（存储读写异常），自动退回逐个轮询，宁可多几次同步读也不能静默漏掉点击。
 
 **章节来源**
-- [clickMailbox.js:16-24](file://src/utils/clickMailbox.js#L16-L24)
-- [clickMailbox.js:33-40](file://src/utils/clickMailbox.js#L33-L40)
-- [clickMailbox.js:66-75](file://src/utils/clickMailbox.js#L66-L75)
-- [EChartWrapper.vue:282-295](file://src/components/chart/EChartWrapper.vue#L282-L295)
+- [clickMailbox.js:20-28](file://src/utils/clickMailbox.js#L20-L28)
+- [clickMailbox.js:70-79](file://src/utils/clickMailbox.js#L70-L79)
+- [clickMailbox.js:86-98](file://src/utils/clickMailbox.js#L86-L98)
+- [EChartWrapper.vue:306-318](file://src/components/chart/EChartWrapper.vue#L306-L318)
 
 ## 常见问题与排错
 
@@ -524,8 +518,8 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 解决：使用 `renderjs` 在视图层直接操作真实 DOM Canvas，并正确传入宽高与 dpr。
 
 **章节来源**
-- [EChartWrapper.vue:4-15](file://src/components/chart/EChartWrapper.vue#L4-L15)
-- [EChartWrapper.vue:199-235](file://src/components/chart/EChartWrapper.vue#L199-L235)
+- [EChartWrapper.vue:4-9](file://src/components/chart/EChartWrapper.vue#L4-L9)
+- [EChartWrapper.vue:249-334](file://src/components/chart/EChartWrapper.vue#L249-L334)
 
 ### 初始化时机与尺寸未就绪
 
@@ -533,8 +527,8 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 解决：`tryInit` 检测宽高有效性，无效时延迟重试，最多重试固定次数。
 
 **章节来源**
-- [EChartWrapper.vue:221-224](file://src/components/chart/EChartWrapper.vue#L221-L224)
-- [EChartWrapper.vue:263-267](file://src/components/chart/EChartWrapper.vue#L263-L267)
+- [EChartWrapper.vue:329-334](file://src/components/chart/EChartWrapper.vue#L329-L334)
+- [EChartWrapper.vue:249-274](file://src/components/chart/EChartWrapper.vue#L249-L274)
 
 ### 选项序列化限制
 
@@ -542,8 +536,8 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 解决：使用静态值配置，例如颜色逐数据项静态携带。
 
 **章节来源**
-- [EChartWrapper.vue:14](file://src/components/chart/EChartWrapper.vue#L14)
-- [DrillChartCard.vue:152-155](file://src/components/chart/DrillChartCard.vue#L152-L155)
+- [EChartWrapper.vue:23](file://src/components/chart/EChartWrapper.vue#L23)
+- [DrillChartCard.vue:190-229](file://src/components/chart/DrillChartCard.vue#L190-L229)
 
 ### 点击事件未触发
 
@@ -555,14 +549,13 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - **性能优化**：确认计数信箱机制正常工作，`uni-echart-click-seq` 是否正确更新；
 - 父组件：确认 `DrillChartCard.handleItemClick` 已接收并处理。
 
-**性能优化**：新增了基于 storage 的 mailbox 模式排查要点，确保 App 端点击事件在生产包环境下能够正常触发，同时通过计数信箱机制提升性能。
+**重要更新**：新增了基于 storage 的 mailbox 模式排查要点，确保 App 端点击事件在生产包环境下能够正常触发，同时通过计数信箱机制提升性能。
 
 **章节来源**
-- [EChartWrapper.vue:82-98](file://src/components/chart/EChartWrapper.vue#L82-L98)
-- [EChartWrapper.vue:112-118](file://src/components/chart/EChartWrapper.vue#L112-L118)
-- [EChartWrapper.vue:269-299](file://src/components/chart/EChartWrapper.vue#L269-L299)
-- [clickMailbox.js:24-51](file://src/utils/clickMailbox.js#L24-L51)
-- [DrillChartCard.vue:207-224](file://src/components/chart/DrillChartCard.vue#L207-L224)
+- [EChartWrapper.vue:109-155](file://src/components/chart/EChartWrapper.vue#L109-L155)
+- [EChartWrapper.vue:294-327](file://src/components/chart/EChartWrapper.vue#L294-L327)
+- [clickMailbox.js:70-79](file://src/utils/clickMailbox.js#L70-L79)
+- [DrillChartCard.vue:250-267](file://src/components/chart/DrillChartCard.vue#L250-L267)
 
 ### 下钻请求被锁定
 
@@ -576,14 +569,13 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 
 ### App 端 callMethod 桥接失败
 
-**性能优化**：根因：当前 uni-app 版本的逻辑层不下发 `.vOwnerId` 特殊属性，导致视图层 `$ownerInstance.ownerId` 为空，callMethod 静默丢弃。  
+**重要更新**：根因：当前 uni-app 版本的逻辑层不下发 `.vOwnerId` 特殊属性，导致视图层 `$ownerInstance.ownerId` 为空，callMethod 静默丢弃。  
 解决：**主通道**改用 `plus.storage` 信箱模式，通过 `data-owner-uid` 属性传递组件 UID，使用 `clickMailbox` 模块进行可靠通信；**备用通道**保留 `fixOwnerBridge` 方法作为开发环境兜底。**性能增强**：通过计数信箱机制减少IPC调用，提升整体性能。
 
 **章节来源**
-- [EChartWrapper.vue:85-91](file://src/components/chart/EChartWrapper.vue#L85-L91)
-- [EChartWrapper.vue:185-198](file://src/components/chart/EChartWrapper.vue#L185-L198)
-- [EChartWrapper.vue:293-299](file://src/components/chart/EChartWrapper.vue#L293-L299)
-- [clickMailbox.js:1-12](file://src/utils/clickMailbox.js#L1-L12)
+- [EChartWrapper.vue:92-100](file://src/components/chart/EChartWrapper.vue#L92-L100)
+- [EChartWrapper.vue:320-327](file://src/components/chart/EChartWrapper.vue#L320-L327)
+- [clickMailbox.js:1-16](file://src/utils/clickMailbox.js#L1-L16)
 
 ### 点击日志 JSON 序列化错误
 
@@ -592,19 +584,19 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 **解决方案**：`handleChartClick` 方法已修改为只提取白名单字段（componentType、seriesType、seriesIndex、dataIndex、name、value）构造扁平对象进行日志输出，避免对完整 params 进行序列化。App 端走信箱拿到的是扁平 payload，不受此影响。
 
 **章节来源**
-- [EChartWrapper.vue:97-115](file://src/components/chart/EChartWrapper.vue#L97-L115)
+- [EChartWrapper.vue:109-120](file://src/components/chart/EChartWrapper.vue#L109-L120)
 
 ## 结论
 
-该跨端适配层通过条件编译与双通道设计，统一了 H5、小程序与 App 的 ECharts 渲染方式。**性能优化**后的版本在 App 端点击事件处理上采用了更加可靠的 storage 信箱模式，并通过计数信箱机制显著提升了性能。核心优势包括：
+该跨端适配层通过条件编译与双通道设计，统一了 H5、小程序与 App 的 ECharts 渲染方式。**重要更新**后的版本在 App 端点击事件处理上采用了更加可靠的 storage 信箱模式，并通过计数信箱机制显著提升了性能。核心优势包括：
 
 - 清晰的职责划分：`EChartWrapper` 专注渲染适配，`DrillChartCard` 专注业务交互，`useChartDrillDown` 专注状态管理，`clickMailbox` 专注跨层通信；
 - 稳定的数据更新策略：以新引用 + notMerge 整体重设避免状态污染；
 - 健壮的 App 端支持：`renderjs` 直连 DOM Canvas，正确处理尺寸、dpr、事件与生命周期；
-- **性能优化**：可靠的跨层通信机制：基于 plus.storage 的 mailbox 模式确保生产包环境下事件稳定传递，同时保留 callMethod 作为开发环境兜底；
+- **API重构**：统一的派发接口，`dispatchChartClick` 方法在App端提供去重处理，`handleChartClick` 在H5/小程序端直接派发；
 - **显著的性能提升**：轮询间隔从150ms优化到70ms，计数信箱机制将IPC调用从~43次/秒降到~14次/秒；
 - **数据同步保障**：在更新序列计数器前先写入payload数据，确保不会出现"变了但没有数据"的竞态问题；
-- 可维护的性能策略：尺寸自适应、加载态同步、实例释放与重试上限；
+- 可维护的性能策略：尺寸自适应、实例释放与重试上限；
 - **新增**：点击去重机制与全局轮询器共享，提升性能和稳定性；
 - **新增**：增强的 ownerUid 传播机制和 bridge 修复机制，确保图表点击事件在所有环境下稳定可靠；
 - **最新优化**：H5/小程序端启用自动 resize 功能，点击日志 JSON 序列化错误修复，进一步提升用户体验和稳定性。
@@ -616,7 +608,7 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - 关注容器尺寸变化并及时 resize；
 - 利用下钻缓存与防连点锁提升用户体验；
 - 在组件卸载时确保实例被正确释放；
-- **性能优化**：确保 App 端 storage 信箱模式正常工作，必要时检查 `clickMailbox` 的订阅情况和 `plus.storage` 的写入状态；
+- **API更新**：确保 App 端使用 `dispatchChartClick` 方法进行点击事件派发，H5/小程序端使用 `handleChartClick`；
 - **新增**：监控点击去重机制，确保不会误拦截有效点击；
 - **新增**：在多图表实例场景中，确保每个实例都有唯一的 ownerUid；
 - **性能监控**：关注计数信箱机制的工作状态，确保 `uni-echart-click-seq` 正确更新以提升性能；

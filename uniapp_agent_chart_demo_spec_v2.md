@@ -15,7 +15,7 @@
 | 5 | §5.3.1 「**整个卡片作为单一点击热区**」 | 卡片底部改为**「查看位置」/「去导航」两个按钮**；后续把**上半区地图预览区**恢复为单一热区（语义等价「查看位置」），但**整卡仍不是热区**；唤起分 `view` / `navi` 两种模式 | 单一热区无法区分「看在哪」和「怎么走」；把热区局限在地图区既保留「点图就看位置」的直觉，又不抢走两种模式的显式入口 | `8b52505`、`4247f43` |
 | 6 | §5.3.3 步骤 1「高德优先，已安装则**直接唤起、跳过弹窗**」 | **无优先短路**：点击当场对全部候选地图探测 → **一律弹 ActionSheet**，末项为平台兜底 | 演示需要让用户主动选应用 | `8fa8181`（明确移除优先逻辑，非回退） |
 | 7 | §5.3.3 步骤 4「全部未安装时降级**网页版**」 | App 端 Android 末项改为 **`geo:` URI 交系统地图**（`Intent.createChooser`），H5/非 App 才走网页版（仅高德 `uri.amap.com`，按模式分 `marker` / `navigation`） | `geo:` 只能定位、不能直达导航，属已知语义限制 | `8fa8181`、`8b52505` |
-| 8 | 未提及任何地图开发者 key | 腾讯 URI 的 `referer` **必须是 lbs.qq.com 申请的开发者 key**，源码常量 `TENCENT_KEY` 已填真实 key；填错表现为「唤起成功但不定位、日志零报错」 | 真机实测踩坑 | `5853ba5` |
+| 8 | 未提及任何地图开发者 key | 腾讯 URI 的 `referer` **必须是 lbs.qq.com 申请的开发者 key**，由 `utils/mapKeys.js` 从 `.env.local` 读取（已配置）；填错表现为「唤起成功但不定位、日志零报错」 | 真机实测踩坑 | `5853ba5` |
 | 9 | §5.1.3 打字机「按 2～4 字符分片、约 30ms/帧」 | **固定帧预算** `TARGET_FRAMES = 70` 反推步长；短文本仍 2～4 字/帧观感不变，长文本自动加大步长 | 每帧都触发整篇 Markdown 重解析 + mp-html 节点重建，固定字数步长下总渲染次数是 O(n²) | `09e83ed` |
 | 10 | §5.1.3 无中断设计；§5.1.1 顶部栏可配置 `anchorTime` | 思考态新增**「停止思考」按钮**及中断收口；锚点日期 `picker` **处于注释停用状态**，`anchorTime` 恒为默认值 | 演示冷场时可手动终止；锚点若落在演示数据区间外会出现「文案说某日、图表纹丝不动」的自相矛盾 | `48c2a1f`、`58eb567`、`c8b3960` |
 | 11 | §5.1.4 表格外层单独包横向滚动容器 | 整段 Markdown 统一包 `scroll-view scroll-x`，靠 `table: width: max-content` 撑出滚动；解析加 **60ms 节流** | mp-html 内部结构不可控，逐表包裹需要改写渲染产物 | `09e83ed` |
@@ -90,7 +90,8 @@ src/
     ├── markdownParser.js                 # 协议层：extractBlocksFromMarkdown / hoistDrillDetails / buildMarkdownPayload / normalizeBlocks
     ├── staticMapUrl.js                   # （v1 未列出，新增）静态地图出图 URL 构造器（`PROVIDERS`: tencent/amap）
     ├── coordTransform.js                 # WGS-84 / GCJ-02 / BD-09 互转
-    └── mapLauncher.js                    # MAP_APPS 定义 + 全量探测 + ActionSheet + 双模式 URI + 分级兜底（含 `TENCENT_KEY` / `AMAP_KEY`）
+    ├── mapKeys.js                        # （本次新增）地图凭据读取口：`VITE_AMAP_KEY` / `VITE_TENCENT_KEY` ← 项目根 .env.local
+    └── mapLauncher.js                    # MAP_APPS 定义 + 全量探测 + ActionSheet + 双模式 URI + 分级兜底
 
 drilldown_inline_md_sample.md             # 单段 Markdown 内联协议的样例 payload（v1 未列出，新增）
 ```
@@ -320,7 +321,7 @@ index = Math.min(len, index + base + Math.floor(Math.random() * 3))   // 保留�
 
 1. 每个 app 项要同时提供 Android 与 iOS **两套** URI 构造函数，并按语义拆成「查看位置」与「导航」两组（`buildViewUri` / `iosBuildViewUri` 与 `buildUri` / `iosBuildUri`）。只补一组 → 另一模式在该平台无 URI。
 2. 每个 app 项**必须带 `coordType`**，唤起前统一 `transformCoord(lng, lat, location.coordType, app.coordType)`。漏配会把坐标直接落到错误坐标系且**不报错**。
-3. 腾讯项的 `referer` 必须是 lbs.qq.com 申请的**开发者 key**（源码常量 `TENCENT_KEY`，已配置）。填应用名会导致「唤起成功但不定位、日志零报错」。`TENCENT_KEY` 为空时 `launchAppOnApp` 开头拦截并 toast（当前仅为将来清空时的保护路径）。
+3. 腾讯项的 `referer` 必须是 lbs.qq.com 申请的**开发者 key**（`utils/mapKeys.js` 导出的 `TENCENT_KEY`，值来自 `.env.local`）。填应用名会导致「唤起成功但不定位、日志零报错」。`TENCENT_KEY` 为空时 `launchAppOnApp` 开头拦截并 toast（clone 后不配 key 就会命中这条降级）。
 4. 新增唤起模式需同时扩展 `EmbeddedMapCard.vue` 的按钮与 `mapLauncher.js` 的模式枚举。
 5. iOS 依赖 `manifest.json` 的 `urlschemewhitelist`（含 `iosamap`、`baidumap`、`qqmap`、**`maps`**）。
 
@@ -374,7 +375,7 @@ index = Math.min(len, index + base + Math.floor(Math.random() * 3))   // 保留�
 | :-- | :-- | :-- |
 | App 端点击链路真机闭环 | 产物级校验通过（`app-renderjs.js` 含 `plus.storage.setItem`、`app-service.js` 含 storage 消费、H5 产物无信箱代码），**装包实测记录仍缺失** | 汇报时不要表述为「已真机验证闭环」 |
 | 服务层错误处理 | `agentService.js` **无任何 try/catch**，页面 `sendMessage` 也未包裹 `sendChatMessage` | 仅 Mock 分支安全；`USE_MOCK = false` 联调前必须在服务层出口补超时/失败降级（项目现有降级模式为 try/catch + `uni.showToast`） |
-| 地图开发者 key 明文写在源码 | `utils/mapLauncher.js` 顶部同时持有 `TENCENT_KEY`（唤起 `referer`，曾用于出图）与 `AMAP_KEY`（仅静态图出图，唤起高德 URI 本身不需要 key），均为真实 key；出图已改高德（`905a754`） | 仓库公开或换环境前需迁移到配置/环境变量并轮换两枚 key；正式接入后端后静态图由后端出图，两枚 key 都应从前端包中删除 |
+| ~~地图开发者 key 明文写在源码~~ **已迁出** | key 现由 `utils/mapKeys.js` 从项目根 `.env.local` 读取（`*.local` 已被 gitignore，仓库仅保留 `.env.example` 占位）；缺 key 时构建仍通过，静态图落本地兜底、腾讯唤起前 toast 拦截 | ⚠️ **仓库已是公开状态且两枚 key 曾以明文入过 git 历史**，轮换必须在 lbs 控制台完成，删代码不等于撤销泄露；如需清理历史需 rewrite + force push（单独决策）。正式接入后端后静态图由后端出图，两枚 key 都应从前端包中删除 |
 | 首页返回按钮图标 | 提交 `96b810c` 把图标元素误替换成孤立字符 `<`，模板渲染为「< 首页」，`.home-icon` 样式悬空 | **用户已决定 Demo 阶段不修复**，不要再作为独立任务提出；若改动该区域模板，可按「停止思考」按钮的 CSS 绘制方式顺带清理 |
 | 锚点日期入口 | `picker` 整段注释停用，`anchorTime` 唯一写入点不可达 | 启用时只放开模板，同时复验与演示数据区间的约束关系 |
 | `cacheMap` 无上限 | 实例私有原生 `Map`，不失效、不淘汰 | 接真实后端前加 LRU 或锚点变化时主动失效 |

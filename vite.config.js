@@ -1,8 +1,13 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import uni from '@dcloudio/vite-plugin-uni'
 import { UniEcharts } from 'uni-echarts/vite'
 // https://vitejs.dev/config/
 export default defineConfig({
+  // 显式钉住 env 文件目录为项目根:.env.local 存放地图开发者凭据(见 src/utils/mapKeys.js),
+  // 不写这行时 uni 插件会把 root 改到 src,导致根目录的 .env.local 读不到。
+  envDir: path.dirname(fileURLToPath(import.meta.url)),
   plugins: [
     uni(),
     UniEcharts(),

@@ -165,6 +165,7 @@ src/
 │   ├── markdownParser.js   Markdown↔blocks 的协议互转
 │   ├── clickMailbox.js     App 端图表点击的「信箱」(见第 6 节)
 │   ├── mapLauncher.js      唤起外部地图导航
+│   ├── mapKeys.js          地图开发者凭据读取口(真值在项目根 .env.local,不入库)
 │   ├── staticMapUrl.js     静态地图那张图的 URL 怎么拼(见第 7 节)
 │   └── coordTransform.js   坐标系转换
 ├── static/        【杂物间】静态资源(图片等)
@@ -583,7 +584,7 @@ App 端的 renderjs 模块(`EChartWrapper.vue` 底部那个 `<script lang="rende
 2. **必须先写内容、后写 seq**。反过来的话逻辑层可能读到「seq 变了但内容还没写好」,就丢点击了。
 3. seq 读不到时退回「逐个信箱都查一遍」的笨办法——宁可多费点,不能漏。
 4. `70ms` 就是从你手指点下到逻辑层反应的最大额外延迟(点一下最坏等一下下,体验上几乎无感)。
-5. 因为开发模式下官方 `callMethod` 兜底通道可能和信箱**同时送到**,派发口用 `ts + dataIndex + name` 三样拼一个键去重,防止一次点击被当成两次。
+5. 因为开发模式下官方 `callMethod` 兜底通道可能和信箱**同时送到**,派发口用 `ts + dataIndex + name` 三样拼一个键去重,防止一次点击被当成两次。⚠️ 前提是**两条通道都进同一个派发口**:callMethod 调的是 `defineExpose` 暴露的那个方法名,所以 App 端暴露的必须是去重版 `dispatchChartClick`(早期直接暴露了 `handleChartClick`,等于去重只管信箱一条腿,dev 下点一次会压两层)。
 
 ### 6.4 App 端画图还有几条「踩过坑固化下来的死规矩」
 
@@ -633,7 +634,7 @@ Demo 里的 `location` block 会渲染成一张内嵌地图卡片(`EmbeddedMapCa
 
 如果你手里是 GCJ-02 坐标,直接丢给百度(它要 BD-09),位置会偏几百米。所以 `coordTransform.js` 提供了一套换算,`MAP_APPS` 里每个地图都标了自己的 `coordType`,唤起前统一 `transformCoord(...)` 转成目标地图要的坐标系。**每个 app 项必须带 `coordType`,漏了就会静默偏移、还不报错。**
 
-> 还有一个真实踩坑:腾讯地图的 URI 里那个 `referer` 参数,**必须是去腾讯 lbs 官网申请的开发者 key**,填应用名会「跳转成功但地图不定位、日志零报错」。项目里 `TENCENT_KEY` 已填了真实 key(交接文档也提醒:这是明文密钥,公开前需迁移+轮换)。下面 7.4 里还会多出一枚 `AMAP_KEY`,同样是明文,同样要一并迁移轮换。
+> 还有一个真实踩坑:腾讯地图的 URI 里那个 `referer` 参数,**必须是去腾讯 lbs 官网申请的开发者 key**,填应用名会「跳转成功但地图不定位、日志零报错」。凭据本身不再写在源码里:`TENCENT_KEY` / `AMAP_KEY` 由 `src/utils/mapKeys.js` 从项目根 `.env.local` 读取(`.env.example` 是入库占位)。下面 7.4 里那张静态图用的就是同一份 `AMAP_KEY`。
 
 ### 7.4 那张静态底图的 URL 是怎么来的(`staticMapUrl.js`)
 
@@ -720,7 +721,7 @@ npm run dev:h5       # 先在电脑浏览器跑起来调试(最简单,不用装�
 
 - 服务层**没有 try/catch**,`USE_MOCK=false` 接真后端前必须补错误处理。
 - App 端点击链路目前只有「产物级」验证,**缺真机实测记录**,汇报别夸成「已真机闭环」。
-- `TENCENT_KEY` 是明文密钥,仓库要公开前得挪到配置里并轮换。
+- ~~`TENCENT_KEY` 是明文密钥,仓库要公开前得挪到配置里并轮换~~ → 已迁到 `.env.local`(见 7.3)。**但两枚 key 曾以明文提交进公开仓库的 git 历史,轮换必须在控制台另行完成**,删代码不等于撤销泄露;真要清理历史还需 rewrite + force push(单独决策)。
 
 ---
 

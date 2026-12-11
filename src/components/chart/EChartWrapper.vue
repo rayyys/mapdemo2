@@ -9,8 +9,17 @@
     触摸/点击事件也由 echarts 原生接管(无需手动桥接 touch)。
   - 层级切换时由父组件替换 option 引用,内部统一以 notMerge 整体重设
   - 点击事件将 echarts click params 关键字段向上抛出,由 DrillChartCard 映射回业务数据
-    (App 端主通道为 plus.storage 信箱:官方 callMethod 在生产包会被逻辑层静默丢弃,
-     详见 utils/clickMailbox.js;data-owner-uid + fixOwnerBridge 仅作 dev 兜底)
+  - 【为何要自建信箱】官方 $ownerInstance.callMethod 在 App 端走不通,原因是两处**串联**断点:
+      ① 视图层侧:本版本逻辑层从不下发 ".vOwnerId" 特殊属性,视图层仅凭它写 el.__ownerId,
+         而 __ownerId 是 $ownerInstance ownerId 的唯一来源 → ownerId 恒空,调用被丢弃。
+         这一处可由本文件的 fixOwnerBridge 绕过(经普通 attr 把组件 uid 带进视图层回写)。
+      ② 逻辑层侧:onWxsInvokeCallMethod 靠 node.__vueParentComponent 解析组件实例,
+         该标记 Vue 仅在 dev 构建(__DEV__ || __FEATURE_PROD_DEVTOOLS__)写入,且 script setup
+         的方法不经 instance.proxy 暴露。这一处在发行包里补不上,只能绕开。
+    ①②任一存在 callMethod 就失效,②无法在生产包修复,故主通道定为 plus.storage 信箱
+    (详见 utils/clickMailbox.js);修好的①只作 dev 兜底,用于与信箱互相印证。
+  - 【双通道必须共用一个派发口】dev 下两条通道可能同时送达,去重只在 dispatchChartClick
+    里做,故 defineExpose 暴露的是去重版而非 handleChartClick 本体(见下方注释)。
   - 注意:App 端 option 经逻辑层→视图层序列化传输,不支持函数型配置(如 formatter)
 -->
 <template>
@@ -21,8 +30,6 @@
 			:option="option"
 			:update-options="{ notMerge: true }"
 			:support-hover="true"
-			:loading="loading"
-			:loading-options="{ text: '加载中...', color: '#4C6FFF', maskColor: 'rgba(255,255,255,0.7)' }"
 			custom-style="width: 100%; height: 100%;"
 			:autoresize="true"
 			@inited="handleInited"
@@ -39,8 +46,6 @@
 			:change:canvas-id-bridge="renderModule.onCanvasIdBridge"
 			:option="option"
 			:change:option="renderModule.onOptionChange"
-			:loading-flag="loading"
-			:change:loading-flag="renderModule.onLoadingChange"
 			:data-owner-uid="ownerUid"
 		/>
 		<!-- #endif -->
@@ -62,9 +67,7 @@ const props = defineProps({
 	/** echarts option(层级切换时替换引用即可整体刷新) */
 	option: { type: Object, default: null },
 	/** 图表高度(px) */
-	height: { type: Number, default: 300 },
-	/** 加载态 */
-	loading: { type: Boolean, default: false }
+	height: { type: Number, default: 300 }
 })
 
 const emit = defineEmits(['item-click'])
@@ -87,10 +90,12 @@ function handleInited() {
 const instanceUid = getCurrentInstance().uid || Date.now()
 const canvasId = `app-echart-${instanceUid}`
 /**
- * App 端 callMethod 桥接修复:当前 uni-app 版本的逻辑层从不向视图层下发
- * ".vOwnerId" 特殊属性(视图层仅凭该属性写 el.__ownerId,而它是 $ownerInstance
- * ownerId 的唯一来源),导致 renderjs 侧 callMethod 因 ownerId 为空被静默丢弃。
- * 将组件 uid 经普通 attr 带入视图层,由 renderjs 回写描述符(见 fixOwnerBridge)。
+ * App 端 callMethod 桥接修复(仅对应文件头述及的断点①):
+ * 当前 uni-app 版本的逻辑层从不向视图层下发 ".vOwnerId" 特殊属性(视图层仅凭该属性
+ * 写 el.__ownerId,而它是 $ownerInstance ownerId 的唯一来源),导致 renderjs 侧
+ * callMethod 因 ownerId 为空被静默丢弃。将组件 uid 经普通 attr 带入视图层,
+ * 由 renderjs 回写描述符(见 fixOwnerBridge)。断点②在生产包依旧存在,
+ * 所以这只是一条 dev 兜底通路,主通道仍是信箱。
  */
 const ownerUid = String(instanceUid)
 
@@ -114,12 +119,11 @@ function handleChartClick(params) {
 	emit('item-click', params)
 }
 
-defineExpose({ handleChartClick })
-
 // #ifdef APP-PLUS
 /**
  * App 端统一派发入口:点击经 plus.storage 信箱到达(见 utils/clickMailbox.js),
- * dev 构建下官方 callMethod 可能同时到达,按 ts + dataIndex 去重
+ * dev 构建下官方 callMethod 可能同时送达,因此两条通道必须都汇到这里按
+ * ts + dataIndex + name 去重(同一次点击的 payload 只生成一次,ts 自然相同)。
  */
 let lastClickKey = ''
 
@@ -131,9 +135,23 @@ function dispatchChartClick(params) {
 	handleChartClick(params)
 }
 
+/**
+ * callMethod 兜底通道调的就是这里暴露的方法名,所以必须暴露去重版。
+ * 早期写法直接暴露 handleChartClick,等于去重只对信箱一条通道生效:
+ * dev 下双通道同时送达时,一次点击会被当作两次交给 DrillChartCard。
+ * 内联下钻模式没有 loading 防连点锁(它只防不住“一次输入两份事件”),
+ * 后果就是面包屑出现重复层级,故这里按平台分支暴露不同入口。
+ */
+defineExpose({ handleChartClick: dispatchChartClick })
+
 onMounted(() => {
 	subscribeClickMailbox(ownerUid, dispatchChartClick)
 })
+// #endif
+
+// #ifndef APP-PLUS
+// H5/小程序只有一条 uni-echarts 的 @click 通路,不存在重复派发,直接暴露本体
+defineExpose({ handleChartClick })
 // #endif
 
 onBeforeUnmount(() => {
@@ -205,20 +223,12 @@ export default {
 				this.chart.resize({ width, height })
 			}
 		},
-		/** 加载态同步(echarts 默认 loading 样式) */
-		onLoadingChange(loading, oldVal, ownerVm, instanceVm) {
-			this.fixOwnerBridge(ownerVm, instanceVm)
-			if (!this.chart) return
-			if (loading) {
-				this.chart.showLoading()
-			} else {
-				this.chart.hideLoading()
-			}
-		},
 		/**
-		 * 修复 callMethod 断链:本版本逻辑层不下发 .vOwnerId,视图层描述符的
-		 * ownerId 恒为空,callMethod 会静默丢弃。把逻辑层经 data-owner-uid
+		 * 修复 callMethod 断链(仅对应文件头述及的断点①):本版本逻辑层不下发 .vOwnerId,
+		 * 视图层描述符的 ownerId 恒为空,callMethod 会静默丢弃。把逻辑层经 data-owner-uid
 		 * 带下来的组件 uid 回写到宿主元素与已缓存的描述符上,恢复官方桥接。
+		 * 注意:此方法只能解①,发行包里断点②(__vueParentComponent 为 dev-only)依旧在,
+		 * 所以 callMethod 始终只是 dev 兜底通道,不能当成生产可用主链路。
 		 * 注意:rc(ac(el)) 描述符与其 $vm(ac 对象)均在首次访问时缓存,
 		 * 之后再补 el.__ownerId 不会刷新缓存,必须直接改写缓存对象。
 		 */
@@ -307,7 +317,8 @@ export default {
 						console.error('[EChartWrapper][renderjs] mailbox failed', e)
 					}
 				}
-				// 兜底通道:官方 callMethod(仅 dev 构建可达,生产包会被逻辑层静默丢弃)
+				// 兜底通道:官方 callMethod(仅 dev 构建可达,发行包会被断点②卡住)
+				// 与信箱共用同一个 ts,逻辑侧 dispatchChartClick 据此去重
 				if (!this.$ownerInstance) return
 				this.fixOwnerBridge()
 				this.$ownerInstance.callMethod('handleChartClick', payload)

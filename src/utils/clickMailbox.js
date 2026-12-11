@@ -1,11 +1,15 @@
 /**
  * App 端视图层 → 逻辑层点击信箱
  *
- * 背景:renderjs 的 $ownerInstance.callMethod 在生产包中会被逻辑层静默丢弃——
- * 逻辑层 onWxsInvokeCallMethod 依赖 node.__vueParentComponent 解析组件实例,
- * 而该标记由 Vue 仅在 dev 构建(__DEV__ || __FEATURE_PROD_DEVTOOLS__)写入宿主元素,
- * 且 script setup 的方法不经 instance.proxy 暴露(defineExpose 只写入 instance.exposed)。
- * 故改用两侧共享的原生存储 plus.storage 传信:
+ * 背景:renderjs 的 $ownerInstance.callMethod 在 App 端不可依赖,原因是两处**串联**断点
+ * (与 EChartWrapper.vue 文件头同一口径,改说法请两处同步):
+ *   ① 视图层侧:本版本逻辑层从不向视图层下发 ".vOwnerId" 属性,视图层仅凭它写
+ *      el.__ownerId,而 __ownerId 是 $ownerInstance ownerId 的唯一来源 → ownerId 恒空,调用被丢弃。
+ *   ② 逻辑层侧:onWxsInvokeCallMethod 靠 node.__vueParentComponent 解析组件实例,而该标记
+ *      由 Vue 仅在 dev 构建(__DEV__ || __FEATURE_PROD_DEVTOOLS__)写入宿主元素,
+ *      且 script setup 的方法不经 instance.proxy 暴露(defineExpose 只写入 instance.exposed)。
+ * ①可由 renderjs 侧 fixOwnerBridge 绕过,②在发行包里补不上——所以即便修好①,
+ * 生产依旧只能走信箱。本项目因此把 plus.storage 定为唯一主通道,callMethod 降为 dev 兜底:
  * renderjs 写入实例专属 key,逻辑层由本模块统一轮询消费。
  *
  * 注意:KEY_PREFIX 必须与 EChartWrapper.vue 中 renderjs 侧的写入前缀保持一致。

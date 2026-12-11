@@ -6,7 +6,7 @@
  * 所有 Mock 数据与未来真实后端共用同一套协议结构。
  */
 import { buildStaticMapUrl } from '../utils/staticMapUrl.js'
-import { AMAP_KEY } from '../utils/mapLauncher.js'
+import { AMAP_KEY } from '../utils/mapKeys.js'
 
 /** 历史订单大类汇总(第 0 层),类目 A/B 支持下钻 */
 export const orderSummaryChart = {
@@ -449,6 +449,8 @@ export const regionMarkdown = [
  *   (JSON 而非图片),<image> 会触发 @error 回退本地兜底底图。
  * 本地兜底底图就是用同一个高德 key 拉下来的真实出图样例,所以出图成功与回退
  * 两种情况下看到的地图风格一致。
+ * key 来源:src/utils/mapKeys.js(构建期读 .env.local),未配置时 AMAP_KEY 为空串,
+ * buildStaticMapUrl 会直接返回空串,本场景即落到本地兜底分支。
  */
 const STATIC_MAP_OPT = { provider: 'amap', key: AMAP_KEY, zoom: 14, width: 600, height: 300, scale: 2 }
 

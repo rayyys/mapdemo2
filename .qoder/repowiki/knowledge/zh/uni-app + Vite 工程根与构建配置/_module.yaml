@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: ""
-title: uni-app 多端工程根与构建脚手架
+title: uni-app + Vite 工程根与构建配置
 scope:
     - .gitignore
     - index.html

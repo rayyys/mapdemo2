@@ -6,16 +6,19 @@
 - [DrillChartCard.vue](file://src/components/chart/DrillChartCard.vue)
 - [useChartDrillDown.js](file://src/composables/useChartDrillDown.js)
 - [clickMailbox.js](file://src/utils/clickMailbox.js)
+- [EmbeddedMapCard.vue](file://src/components/chat/EmbeddedMapCard.vue)
+- [mapLauncher.js](file://src/utils/mapLauncher.js)
+- [staticMapUrl.js](file://src/utils/staticMapUrl.js)
 - [package.json](file://package.json)
 - [vite.config.js](file://vite.config.js)
 </cite>
 
 ## 更新摘要
 **变更内容**   
-- **API重构**：`EChartWrapper`组件暴露`dispatchChartClick`方法替代`handleChartClick`，实现统一的去重派发逻辑；
-- **App端点击去重**：在`dispatchChartClick`中实现基于`ts + dataIndex + name`的点击去重机制，防止双通道重复派发；
-- **移除未使用属性**：删除了`loading`属性和相关的`onLoadingChange`处理器，简化组件接口；
-- **双通道统一派发口**：确保H5/小程序和App端都通过同一个去重方法派发点击事件，避免重复处理。
+- **App端点击事件重构**：`EChartWrapper`组件的App端点击事件处理已完全改用 `plus.storage` 邮箱机制（`clickMailbox.js`）替代原先不可靠的 `callMethod` 桥接，修复生产构建下的交互失败问题；
+- **新增计数信箱机制**：通过序列计数器减少同步存储IPC调用，从~43次/秒降到~14次/秒，显著提升性能；
+- **静态地图卡片优化**：`EmbeddedMapCard`组件统一了点击区域逻辑，上半区整块作为单一点击热区，采用新版高德静态地图示例底图（map-preview-sample-v2.png）；
+- **API统一派发**：`dispatchChartClick`方法在App端提供统一的去重派发逻辑，确保双通道事件不会重复处理。
 
 ## 目录
 
@@ -38,7 +41,8 @@
 - 以"替换 option 引用 + notMerge 整体重设"的方式驱动数据更新；
 - 将点击事件从视图层回调到逻辑层，采用基于 plus.storage 的 mailbox 模式，确保生产包环境下事件稳定传递；
 - 提供尺寸自适应、实例生命周期管理与内存泄漏防护策略；
-- 优化的轮询间隔(70ms)和计数信箱机制，显著减少同步存储IPC调用开销。
+- 优化的轮询间隔(70ms)和计数信箱机制，显著减少同步存储IPC调用开销；
+- 统一的静态地图卡片点击行为，支持查看位置和导航两种模式。
 
 该适配层位于图表卡片容器之下，向上暴露统一的 `option`、`height` 与 `item-click` 契约，向下屏蔽三端差异。
 
@@ -55,6 +59,9 @@
 - `DrillChartCard.vue`：带下钻能力的图表卡片容器，负责构建 `option`、处理点击、管理摘要栏与面包屑；
 - `useChartDrillDown.js`：下钻状态机，维护层级栈、缓存、防连点锁与选中项；
 - `clickMailbox.js`：App 端视图层到逻辑层的点击信箱工具函数，基于 plus.storage 实现可靠通信，包含计数信箱机制；
+- `EmbeddedMapCard.vue`：静态地图预览卡片，统一点击区域逻辑，支持查看位置和导航功能；
+- `mapLauncher.js`：外部地图探测与唤起工具，支持多种地图应用；
+- `staticMapUrl.js`：静态地图 URL 构造器，支持高德和腾讯地图服务；
 - `vite.config.js`：注册 `UniEcharts` 插件并排除 `uni-echarts` 预构建依赖；
 - `package.json`：声明 `echarts` 与 `uni-echarts` 依赖及多端构建脚本。
 
@@ -71,6 +78,8 @@ Wrapper --> OwnerFix["fixOwnerBridge<br/>owner 实例修复"]
 RenderJS --> Storage["plus.storage<br/>消息存储"]
 Storage --> Mailbox
 Mailbox --> SeqCounter["计数信箱<br/>seq key"]
+MapCard["EmbeddedMapCard.vue<br/>静态地图卡片"] --> Launcher["mapLauncher.js<br/>地图唤起"]
+MapCard --> StaticMap["staticMapUrl.js<br/>静态地图URL"]
 ```
 
 **图示来源**
@@ -78,6 +87,9 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - [DrillChartCard.vue:53-58](file://src/components/chart/DrillChartCard.vue#L53-L58)
 - [useChartDrillDown.js:15-99](file://src/composables/useChartDrillDown.js#L15-L99)
 - [clickMailbox.js:1-111](file://src/utils/clickMailbox.js#L1-L111)
+- [EmbeddedMapCard.vue:1-107](file://src/components/chat/EmbeddedMapCard.vue#L1-L107)
+- [mapLauncher.js:1-293](file://src/utils/mapLauncher.js#L1-L293)
+- [staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
 - [vite.config.js:1-9](file://vite.config.js#L1-L9)
 
 **章节来源**
@@ -85,6 +97,9 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - [EChartWrapper.vue:1-353](file://src/components/chart/EChartWrapper.vue#L1-L353)
 - [useChartDrillDown.js:1-100](file://src/composables/useChartDrillDown.js#L1-L100)
 - [clickMailbox.js:1-111](file://src/utils/clickMailbox.js#L1-L111)
+- [EmbeddedMapCard.vue:1-281](file://src/components/chat/EmbeddedMapCard.vue#L1-L281)
+- [mapLauncher.js:1-293](file://src/utils/mapLauncher.js#L1-L293)
+- [staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
 - [vite.config.js:1-25](file://vite.config.js#L1-L25)
 - [package.json:40-62](file://package.json#L40-62)
 
@@ -154,7 +169,7 @@ EChartWrapper --> OwnerBridge : "owner 实例修复"
 **图示来源**
 - [EChartWrapper.vue:66-71](file://src/components/chart/EChartWrapper.vue#L66-L71)
 - [EChartWrapper.vue:109-155](file://src/components/chart/EChartWrapper.vue#L109-L155)
-- [DrillChartCard.vue:250-267](file://src/components/chart/DrillChartCard.vue#L250-L267)
+- [DrillChartCard.vue:250-267](file://src/components/chart/DrillChartCard.vue#L250-267)
 - [useChartDrillDown.js:15-99](file://src/composables/useChartDrillDown.js#L15-L99)
 - [clickMailbox.js:86-111](file://src/utils/clickMailbox.js#L86-L111)
 
@@ -206,6 +221,20 @@ EChartWrapper --> OwnerBridge : "owner 实例修复"
 
 **章节来源**
 - [clickMailbox.js:1-111](file://src/utils/clickMailbox.js#L1-L111)
+
+### EmbeddedMapCard：静态地图卡片
+
+`EmbeddedMapCard` 组件实现了内嵌静态地图预览功能：
+
+- **统一点击区域**：上半区整块作为单一点击热区，点击走「查看位置」模式；
+- **智能底图选择**：优先使用协议中的 `staticMapUrl`，为空或加载失败时回退本地高德示例底图（map-preview-sample-v2.png）；
+- **动态大头针**：仅当后端声明图里没有 marker 时才叠加 CSS 大头针，避免双钉显示；
+- **双模式操作**：下半区提供「查看位置」和「去导航」两个按钮，分别调用不同的地图唤起模式；
+- **跨平台兼容**：通过 `mapLauncher.js` 支持多种地图应用的探测和唤起。
+
+**章节来源**
+- [EmbeddedMapCard.vue:1-107](file://src/components/chat/EmbeddedMapCard.vue#L1-L107)
+- [EmbeddedMapCard.vue:109-281](file://src/components/chat/EmbeddedMapCard.vue#L109-L281)
 
 ## 架构总览
 
@@ -400,6 +429,20 @@ end
 - [clickMailbox.js:70-79](file://src/utils/clickMailbox.js#L70-L79)
 - [DrillChartCard.vue:250-267](file://src/components/chart/DrillChartCard.vue#L250-L267)
 
+### 静态地图卡片点击行为
+
+`EmbeddedMapCard` 组件实现了统一的静态地图卡片点击行为：
+
+- **整块热区**：上半区地图预览区域整体作为单一点击热区，点击走「查看位置」模式；
+- **智能底图**：优先使用协议中的 `staticMapUrl`，为空或加载失败时回退到本地高德示例底图（map-preview-sample-v2.png）；
+- **动态标记**：通过 `markerInImage` 属性判断是否需要叠加 CSS 大头针，避免双钉显示；
+- **双模式操作**：下半区提供「查看位置」和「去导航」两个按钮，分别调用 `openExternalMap` 的不同模式；
+- **跨平台支持**：通过 `mapLauncher.js` 支持高德、百度、腾讯、Apple 等多种地图应用的探测和唤起。
+
+**章节来源**
+- [EmbeddedMapCard.vue:1-107](file://src/components/chat/EmbeddedMapCard.vue#L1-L107)
+- [mapLauncher.js:257-293](file://src/utils/mapLauncher.js#L257-L293)
+
 ### 跨端兼容性配置示例
 
 - 依赖安装：`echarts` 与 `uni-echarts` 已在 `package.json` 中声明；
@@ -407,7 +450,8 @@ end
 - 条件编译：`EChartWrapper.vue` 使用 `#ifndef APP-PLUS` 与 `#ifdef APP-PLUS` 区分渲染通道；
 - 选项限制：App 端 `option` 经序列化传输，不支持函数型配置（如 `formatter`），颜色需以静态值携带；
 - **性能优化**：App 端通过 `data-owner-uid` 属性传递组件 UID，结合 `clickMailbox` 模块实现可靠的跨层通信，轮询间隔优化到70ms；
-- **新增计数信箱**：`clickMailbox.js` 提供统一的信箱订阅/取消订阅接口，支持多图表实例共享轮询器，通过序列计数器减少IPC调用。
+- **新增计数信箱**：`clickMailbox.js` 提供统一的信箱订阅/取消订阅接口，支持多图表实例共享轮询器，通过序列计数器减少IPC调用；
+- **静态地图支持**：`staticMapUrl.js` 支持高德和腾讯静态地图服务，`EmbeddedMapCard` 提供统一的卡片展示和交互。
 
 **章节来源**
 - [package.json:57-60](file://package.json#L57-L60)
@@ -416,6 +460,8 @@ end
 - [EChartWrapper.vue:1-24](file://src/components/chart/EChartWrapper.vue#L1-L24)
 - [DrillChartCard.vue:190-229](file://src/components/chart/DrillChartCard.vue#L190-L229)
 - [clickMailbox.js:1-111](file://src/utils/clickMailbox.js#L1-L111)
+- [staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
+- [EmbeddedMapCard.vue:1-107](file://src/components/chat/EmbeddedMapCard.vue#L1-L107)
 
 ## 依赖关系分析
 
@@ -433,6 +479,9 @@ Wrapper --> OwnerFix["fixOwnerBridge<br/>owner 实例修复"]
 Drill --> State["useChartDrillDown.js"]
 Mailbox --> Storage["plus.storage"]
 Mailbox --> SeqCounter["计数信箱<br/>seq key"]
+MapCard["EmbeddedMapCard.vue"] --> Launcher["mapLauncher.js"]
+MapCard --> StaticMap["staticMapUrl.js"]
+StaticMap --> Transform["coordTransform.js"]
 ```
 
 **图示来源**
@@ -442,6 +491,8 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - [EChartWrapper.vue:60-64](file://src/components/chart/EChartWrapper.vue#L60-L64)
 - [EChartWrapper.vue:166-167](file://src/components/chart/EChartWrapper.vue#L166-L167)
 - [clickMailbox.js:1-111](file://src/utils/clickMailbox.js#L1-L111)
+- [EmbeddedMapCard.vue:58-59](file://src/components/chat/EmbeddedMapCard.vue#L58-L59)
+- [staticMapUrl.js:22](file://src/utils/staticMapUrl.js#L22)
 
 **章节来源**
 - [package.json:40-62](file://package.json#L40-62)
@@ -449,6 +500,8 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - [DrillChartCard.vue:83-110](file://src/components/chart/DrillChartCard.vue#L83-L110)
 - [EChartWrapper.vue:55-87](file://src/components/chart/EChartWrapper.vue#L55-L87)
 - [clickMailbox.js:1-111](file://src/utils/clickMailbox.js#L1-L111)
+- [EmbeddedMapCard.vue:58-59](file://src/components/chat/EmbeddedMapCard.vue#L58-L59)
+- [staticMapUrl.js:1-79](file://src/utils/staticMapUrl.js#L1-L79)
 
 ## 性能与内存优化
 
@@ -586,6 +639,21 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 **章节来源**
 - [EChartWrapper.vue:109-120](file://src/components/chart/EChartWrapper.vue#L109-L120)
 
+### 静态地图卡片点击异常
+
+**问题现象**：静态地图卡片点击后无法正确唤起地图应用，或出现双钉显示。
+
+**解决方案**：
+- 确认 `markerInImage` 属性与后端出图参数同步，避免双钉显示；
+- 检查 `staticMapUrl` 是否正确配置，为空时会自动回退到本地示例底图；
+- 确认 `mapLauncher.js` 中的地图应用探测逻辑正常工作；
+- 验证坐标转换逻辑，确保不同地图服务的坐标系正确转换。
+
+**章节来源**
+- [EmbeddedMapCard.vue:89-97](file://src/components/chat/EmbeddedMapCard.vue#L89-L97)
+- [mapLauncher.js:155-171](file://src/utils/mapLauncher.js#L155-L171)
+- [staticMapUrl.js:71-78](file://src/utils/staticMapUrl.js#L71-L78)
+
 ## 结论
 
 该跨端适配层通过条件编译与双通道设计，统一了 H5、小程序与 App 的 ECharts 渲染方式。**重要更新**后的版本在 App 端点击事件处理上采用了更加可靠的 storage 信箱模式，并通过计数信箱机制显著提升了性能。核心优势包括：
@@ -599,7 +667,8 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - 可维护的性能策略：尺寸自适应、实例释放与重试上限；
 - **新增**：点击去重机制与全局轮询器共享，提升性能和稳定性；
 - **新增**：增强的 ownerUid 传播机制和 bridge 修复机制，确保图表点击事件在所有环境下稳定可靠；
-- **最新优化**：H5/小程序端启用自动 resize 功能，点击日志 JSON 序列化错误修复，进一步提升用户体验和稳定性。
+- **最新优化**：H5/小程序端启用自动 resize 功能，点击日志 JSON 序列化错误修复，进一步提升用户体验和稳定性；
+- **静态地图支持**：`EmbeddedMapCard` 组件提供统一的点击行为和智能底图选择，支持多种地图应用的探测和唤起。
 
 在实际使用中，建议遵循以下最佳实践：
 
@@ -612,4 +681,5 @@ Mailbox --> SeqCounter["计数信箱<br/>seq key"]
 - **新增**：监控点击去重机制，确保不会误拦截有效点击；
 - **新增**：在多图表实例场景中，确保每个实例都有唯一的 ownerUid；
 - **性能监控**：关注计数信箱机制的工作状态，确保 `uni-echart-click-seq` 正确更新以提升性能；
-- **最新优化**：H5/小程序端自动 resize 功能已启用，无需手动处理尺寸变化；点击日志输出已优化，避免 JSON 序列化异常。
+- **最新优化**：H5/小程序端自动 resize 功能已启用，无需手动处理尺寸变化；点击日志输出已优化，避免 JSON 序列化异常；
+- **静态地图最佳实践**：确保 `markerInImage` 属性与后端出图参数同步，合理配置 `staticMapUrl`，充分利用本地兜底底图保证用户体验一致性。
